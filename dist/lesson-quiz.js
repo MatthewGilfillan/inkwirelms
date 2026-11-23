@@ -1,10 +1,18 @@
-import {createQuizWorkbench} from './quiz-workbench.js';
-import {createQuizPlayer,createFlashcards} from './quiz-player.js';
+import {createQuizWorkbench} from './quiz-workbench.js?v=20261123-question-types';
+import {createQuizPlayer,createFlashcards} from './quiz-player.js?v=20261123-question-types';
 import {api,escape,requestId} from './workspace-shared.js';
 import {quizScoreHTML} from './quiz-results.js';
-import {ensureQuizStyles} from './quiz-appearance.mjs';
-import {isPoll,gradedCount,quizCountLabel} from './quiz-types.mjs';
+import {ensureQuizStyles} from './quiz-appearance.mjs?v=20261123-question-types';
+import {isPoll,gradedCount,quizCountLabel,quizAnswerKey,quizAnswerText,correctQuizAnswer} from './quiz-types.mjs?v=20261123-question-types';
 import {watchPollResults} from './quiz-polls.js';
+function attemptQuestion(question, review, answer){
+  if(isPoll(question))return `<li><h4>${escape(question.prompt)}</h4><p>Poll · Not graded · Your response: ${escape(quizAnswerText(question,answer))}</p></li>`;
+  const graded={...question,...review},correct=correctQuizAnswer(graded,answer);
+  return `<li><h4>${escape(question.prompt)}</h4>
+    <p class="quiz-answer-key">${correct?'✓ Correct':'Review this answer'} · Your answer: ${escape(quizAnswerText(graded,answer))}</p>
+    ${correct?'':`<p class="quiz-answer-key">Correct answer: ${escape(quizAnswerText(graded,quizAnswerKey(graded)))}</p>`}
+    ${graded.explanation?`<p>${escape(graded.explanation)}</p>`:''}</li>`;
+}
 let shared;
 export function createLessonQuiz(){
   ensureQuizStyles();
@@ -38,7 +46,7 @@ export function createLessonQuiz(){
         onFinish:async({reflection})=>{if(quiz.reflectionPrompt)await saveProgress({action:'reflection',attemptId,reflection});render();$('[data-quiz-status]').textContent=graded?'Quiz complete. Your first score is saved on the course timeline.':'Responses saved. Polls are not graded.';}});
       return;
     }
-    $('[data-quiz-body]').innerHTML=`<div class="quiz-result-panel">${data.result.latest?`<h3 class="quiz-completion">${graded?'✦ Preparation complete':'Responses saved'}</h3>${quizScoreHTML(data.result)}`:`<h3>${graded?'Ready for your reading check?':'Share your thoughts'}</h3><p>${quizCountLabel(quiz.questions)}. ${graded?'Use your book and take your time. Your first completed score will be recorded.':'There are no right or wrong answers. Your first response to each poll counts.'}</p>`}${data.cancelled?'<p>This lesson is cancelled. Saved results are available below.</p>':!graded&&data.result.latest?'':data.result.attemptCount>=20?'<p>You have completed all 20 available attempts.</p>':`<button type="button" class="teacher-button" data-start-quiz>${data.result.latest?'Replay quiz':graded?'Start quiz':'Start poll'}</button>`}</div>${hasPolls&&data.result.latest?'<section class="quiz-poll-results" data-student-poll-results></section>':''}${data.review&&graded?'<button type="button" class="teacher-button secondary" data-student-flashcards>Practise flashcards</button><div data-flashcard-practice></div>':''}${data.attempts.map((a,i)=>`<details class="quiz-attempt-review" ${i===0?'open':''}><summary>${a.total?`Attempt ${data.attempts.length-i} · ${a.score}/${a.total} · ${a.percentage}%`:'Response submitted · Not graded'}</summary><ol>${quiz.questions.map((q,n)=>isPoll(q)?`<li><h4>${escape(q.prompt)}</h4><p>Poll · Not graded · Your response: ${escape(q.options[a.answers[n]])}</p></li>`:`<li><h4>${escape(q.prompt)}</h4><p>${a.answers[n]===data.review[n].correctIndex?'✓ Correct':'Review this answer'} · Your answer: ${escape(q.options[a.answers[n]])}</p>${a.answers[n]!==data.review[n].correctIndex?`<p>Correct answer: ${escape(q.options[data.review[n].correctIndex])}</p>`:''}${data.review[n].explanation?`<p>${escape(data.review[n].explanation)}</p>`:''}</li>`).join('')}</ol>${a.reflection?`<h4>Your question for class</h4><p class="feedback-homework">${escape(a.reflection)}</p>`:''}</details>`).join('')}`;
+    $('[data-quiz-body]').innerHTML=`<div class="quiz-result-panel">${data.result.latest?`<h3 class="quiz-completion">${graded?'✦ Preparation complete':'Responses saved'}</h3>${quizScoreHTML(data.result)}`:`<h3>${graded?'Ready for your reading check?':'Share your thoughts'}</h3><p>${quizCountLabel(quiz.questions)}. ${graded?'Use your book and take your time. Your first completed score will be recorded.':'There are no right or wrong answers. Your first response to each poll counts.'}</p>`}${data.cancelled?'<p>This lesson is cancelled. Saved results are available below.</p>':!graded&&data.result.latest?'':data.result.attemptCount>=20?'<p>You have completed all 20 available attempts.</p>':`<button type="button" class="teacher-button" data-start-quiz>${data.result.latest?'Replay quiz':graded?'Start quiz':'Start poll'}</button>`}</div>${hasPolls&&data.result.latest?'<section class="quiz-poll-results" data-student-poll-results></section>':''}${data.review&&graded?'<button type="button" class="teacher-button secondary" data-student-flashcards>Practise flashcards</button><div data-flashcard-practice></div>':''}${data.attempts.map((a,i)=>`<details class="quiz-attempt-review" ${i===0?'open':''}><summary>${a.total?`Attempt ${data.attempts.length-i} · ${a.score}/${a.total} · ${a.percentage}%`:'Response submitted · Not graded'}</summary><ol>${quiz.questions.map((q,n)=>attemptQuestion(q,data.review[n],a.answers[n])).join('')}</ol>${a.reflection?`<h4>Your question for class</h4><p class="feedback-homework">${escape(a.reflection)}</p>`:''}</details>`).join('')}`;
     const pollRoot=$('[data-student-poll-results]');if(pollRoot)pollWatcher=watchPollResults({root:pollRoot,load:loadPollResults});
   }
   function error(message=''){$('[data-quiz-error]').textContent=message;$('[data-quiz-error]').hidden=!message;}

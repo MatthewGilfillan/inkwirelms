@@ -1,7 +1,8 @@
-import {isPoll,gradedCount} from './quiz-types.mjs';
+import {isPoll,gradedCount,studentQuestion,normaliseQuizAnswer,usesChoiceIndex,quizAnswerFeedback,quizAnswerKey,quizAnswerText} from './quiz-types.mjs?v=20261123-question-types';
+import {quizAnswerFields} from './quiz-answer-fields.js';
 import {watchPollResults} from './quiz-polls.js';
 import {escape} from './workspace-shared.js';
-import {applyQuizAppearance} from './quiz-appearance.mjs';
+import {applyQuizAppearance} from './quiz-appearance.mjs?v=20261123-question-types';
 
 // User-supplied looping soundtrack and separate, quiet synthesised effects.
 // Music starts only after the student enables it.
@@ -36,9 +37,13 @@ function createAudio(onMusicError){
   };
 }
 
+const recordedAnswer=feedback=>feedback.answer??feedback.answerIndex;
+const answeredCorrectly=feedback=>feedback?.correct??(Boolean(feedback)&&feedback.answerIndex===feedback.correctIndex);
+
 export function createQuizPlayer({root,quiz,classColours=null,classId='',preview=false,progress=[],onAnswer,onFinish,loadPollResults,onDirty=()=>{}}){
-  const feedbacks=Array(quiz.questions.length).fill(null),answers=Array(quiz.questions.length).fill(null);
-  for(const saved of progress){feedbacks[saved.questionIndex]=saved;answers[saved.questionIndex]=saved.answerIndex;}
+  const questions=preview?quiz.questions.map(studentQuestion):quiz.questions;
+  const feedbacks=Array(questions.length).fill(null),answers=Array(quiz.questions.length).fill(null);
+  for(const saved of progress){feedbacks[saved.questionIndex]=saved;answers[saved.questionIndex]=recordedAnswer(saved);}
   let index=Math.min(progress.length,quiz.questions.length-1),reflection='',pending=false,alive=true,timer=null,pollWatcher=null,pace=0,deadline=0,music=false,musicRequest=0,effects=true,motion=!matchMedia('(prefers-reduced-motion: reduce)').matches;
   const $=s=>root.querySelector(s),events=new AbortController();
   const audio=createAudio(()=>{music=false;if(!alive)return;$('[data-music]').textContent='Music off';$('[data-music]').setAttribute('aria-pressed','false');$('[data-music-status]').textContent='Music could not play. Tap Music to try again.';});
@@ -48,13 +53,15 @@ export function createQuizPlayer({root,quiz,classColours=null,classId='',preview
   function stopTimer(){clearInterval(timer);timer=null;}
   function startTimer(){stopTimer();deadline=Date.now()+pace*1000;const tick=()=>{if(!$('[data-pace-left]'))return;const remaining=Math.max(0,Math.ceil((deadline-Date.now())/1000));$('[data-pace-left]').textContent=pace?(remaining?remaining+'s':'Take your time'):'No time limit';if(!remaining)stopTimer();};tick();if(pace)timer=setInterval(tick,250);}
   function render(){
-    stopTimer();pollWatcher?.destroy();pollWatcher=null;const q=quiz.questions[index],poll=isPoll(q),feedback=feedbacks[index],correct=!poll&&feedback?.answerIndex===feedback?.correctIndex,complete=feedbacks.filter(Boolean).length;
-    $('[data-game-stage]').innerHTML=`<div class="quiz-game-progress"><span>${poll?'Poll':'Question'} ${index+1} of ${quiz.questions.length}${poll?' · Not graded':''}</span><progress value="${complete}" max="${quiz.questions.length}" aria-label="Answers submitted"></progress><span data-pace-left>${feedback?'Response submitted':'No time limit'}</span></div><h3 class="quiz-game-question" tabindex="-1">${escape(q.prompt)}</h3><div class="quiz-game-answers" role="group" aria-label="Answer choices">${q.options.map((option,n)=>`<button type="button" class="quiz-answer answer-${n%4}${feedback?(poll?(n===feedback.answerIndex?' is-voted':' is-other'):n===feedback.correctIndex?' is-correct':n===feedback.answerIndex?' is-incorrect':' is-other'):''}" data-answer="${n}" aria-pressed="${answers[index]===n}" ${feedback?'disabled':''}><span class="quiz-answer-letter">${'ABCDEF'[n]}</span><span>${escape(option)}</span><span class="quiz-answer-check" aria-hidden="true">${feedback?(poll?(n===feedback.answerIndex?'✓':''):n===feedback.correctIndex?'✓':n===feedback.answerIndex?'×':''):answers[index]===n?'✓':''}</span></button>`).join('')}</div>${feedback?`<section class="quiz-answer-feedback ${poll?'is-poll':correct?'is-correct':'is-incorrect'}" role="status" tabindex="-1"><strong class="quiz-feedback-word"><span aria-hidden="true">${poll?'✓':correct?'✓':'×'}</span> ${poll?'Response saved':correct?'Correct':'Incorrect'}</strong>${poll?'<p>Thanks for sharing your view. Polls are not graded.</p>':`<p><b>Correct answer:</b> ${escape(q.options[feedback.correctIndex])}</p>${feedback.explanation?`<p>${escape(feedback.explanation)}</p>`:''}`}<small>${preview?'Preview only':poll?'Your first response counts in the class results.':complete===quiz.questions.length?'Quiz complete · your score is saved.':'Answer saved.'}</small></section>${poll?'<div data-poll-results></div>':''}`:''}<p data-game-error role="alert"></p><div class="quiz-game-footer"><button type="button" data-previous ${index?'':'disabled'}>Previous</button><label class="quiz-pace">Practice pace<select data-pace ${feedback?'disabled':''}><option value="0">Untimed</option>${[30,60,90].map(n=>`<option value="${n}" ${pace===n?'selected':''}>${n} seconds</option>`).join('')}</select></label>${feedback?`<button type="button" class="game-next" data-next>${index===quiz.questions.length-1?'See results':'Continue'} →</button>`:`<button type="button" class="game-next" data-submit-answer ${answers[index]===null?'disabled':''}>${poll?'Submit response':'Submit answer'}</button>`}</div><p class="quiz-game-caption">${poll?'One response per student counts. Polls never change your grades.':preview?'Preview only · no student score is recorded. The pace timer never reduces your score.':'Your first completed score is recorded. Replays are for practice. The pace timer never reduces your score.'}</p>`;
+    stopTimer();pollWatcher?.destroy();pollWatcher=null;const q=questions[index],poll=isPoll(q),feedback=feedbacks[index],correct=!poll&&answeredCorrectly(feedback),complete=feedbacks.filter(Boolean).length;
+    if(q.type==='reorder'&&answers[index]===null)answers[index]=[...q.options];
+    const ready=normaliseQuizAnswer(q,answers[index])!==null;
+    $('[data-game-stage]').innerHTML=`<div class="quiz-game-progress"><span>${poll?'Poll':'Question'} ${index+1} of ${quiz.questions.length}${poll?' · Not graded':''}</span><progress value="${complete}" max="${quiz.questions.length}" aria-label="Answers submitted"></progress><span data-pace-left>${feedback?'Response submitted':'No time limit'}</span></div><h3 class="quiz-game-question" tabindex="-1">${escape(q.prompt)}</h3><div data-quiz-responses>${quizAnswerFields(q,answers[index],feedback)}</div>${feedback?`<section class="quiz-answer-feedback ${poll?'is-poll':correct?'is-correct':'is-incorrect'}" role="status" tabindex="-1"><strong class="quiz-feedback-word"><span aria-hidden="true">${poll?'✓':correct?'✓':'×'}</span> ${poll?'Response saved':correct?'Correct':'Incorrect'}</strong>${poll?'<p>Thanks for sharing your view. Polls are not graded.</p>':`<p class="quiz-answer-key"><b>Correct answer:</b> ${escape(feedback.correctText??q.options[feedback.correctIndex])}</p>${feedback.explanation?`<p>${escape(feedback.explanation)}</p>`:''}`}<small>${preview?'Preview only':poll?'Your first response counts in the class results.':complete===quiz.questions.length?'Quiz complete · your score is saved.':'Answer saved.'}</small></section>${poll?'<div data-poll-results></div>':''}`:''}<p data-game-error role="alert"></p><div class="quiz-game-footer"><button type="button" data-previous ${index?'':'disabled'}>Previous</button><label class="quiz-pace">Practice pace<select data-pace ${feedback?'disabled':''}><option value="0">Untimed</option>${[30,60,90].map(n=>`<option value="${n}" ${pace===n?'selected':''}>${n} seconds</option>`).join('')}</select></label>${feedback?`<button type="button" class="game-next" data-next>${index===quiz.questions.length-1?'See results':'Continue'} →</button>`:`<button type="button" class="game-next" data-submit-answer ${ready?'':'disabled'}>${poll?'Submit response':'Submit answer'}</button>`}</div><p class="quiz-game-caption">${poll?'One response per student counts. Polls never change your grades.':preview?'Preview only · no student score is recorded. The pace timer never reduces your score.':'Your first completed score is recorded. Replays are for practice. The pace timer never reduces your score.'}</p>`;
     if(feedback&&poll){const questionIndex=index;pollWatcher=watchPollResults({root:$('[data-poll-results]'),load:loadPollResults,select:polls=>polls.filter(p=>p.questionIndex===questionIndex),preview});}
     if(!feedback)startTimer();
   }
   function finish(){
-    stopTimer();pollWatcher?.destroy();pollWatcher=null;const total=gradedCount(quiz.questions),score=feedbacks.filter((f,i)=>!isPoll(quiz.questions[i])&&f?.answerIndex===f?.correctIndex).length;
+    stopTimer();pollWatcher?.destroy();pollWatcher=null;const total=gradedCount(quiz.questions),score=feedbacks.filter((f,i)=>!isPoll(questions[i])&&answeredCorrectly(f)).length;
     $('[data-game-stage]').innerHTML=`<div class="quiz-game-finish quiz-celebrate"><span class="quiz-game-spark" aria-hidden="true">✦</span><h3 tabindex="-1">${preview?'Preview complete':total?'Quiz complete':'Responses saved'}</h3><p class="quiz-game-score">${total?score+' / '+total:'Not graded'}</p><p>${preview?'No student score was recorded.':total?'Your score is saved. Polls do not affect it. Your first score stays on the lesson timeline when you replay.':'Thanks for sharing your views. Polls do not affect your grades.'}</p>${!preview && quiz.reflectionPrompt?`<label>${escape(quiz.reflectionPrompt)} <small>Optional; not scored</small><textarea data-player-reflection maxlength="2000" rows="3">${escape(reflection)}</textarea></label>`:''}<p data-game-error role="alert"></p><button type="button" class="game-next" ${preview?'data-replay':'data-finish-player'}>${preview?'Play again':quiz.reflectionPrompt?'Save reflection & view results':'View results'}</button></div>`;
     if(!preview&&quiz.questions.some(isPoll)){const holder=document.createElement('div');$('[data-game-stage]').append(holder);pollWatcher=watchPollResults({root:holder,load:loadPollResults});}
     $('[data-game-stage] h3').focus();
@@ -67,14 +74,48 @@ export function createQuizPlayer({root,quiz,classColours=null,classId='',preview
     }
     if(button.hasAttribute('data-sounds')){effects=!effects;audio.effects(effects);button.textContent='Sound '+(effects?'on':'off');button.setAttribute('aria-pressed',effects);}
     if(button.hasAttribute('data-motion')){motion=!motion;game.classList.toggle('reduce-motion',!motion);button.textContent='Motion '+(motion?'on':'off');button.setAttribute('aria-pressed',motion);}
-    if(button.hasAttribute('data-answer') && !feedbacks[index]){answers[index]=Number(button.dataset.answer);audio.effect();onDirty(true);root.querySelectorAll('[data-answer]').forEach(el=>{const selected=Number(el.dataset.answer)===answers[index];el.setAttribute('aria-pressed',selected);el.querySelector('.quiz-answer-check').textContent=selected?'✓':'';});$('[data-submit-answer]').disabled=false;}
-    if(button.hasAttribute('data-submit-answer') && answers[index]!==null && !feedbacks[index]){
+    const question=questions[index];
+    if(button.hasAttribute('data-answer')&&!feedbacks[index]){
+      const choice=Number(button.dataset.answer);
+      if(question.type==='multiple_select'){
+        const selected=answers[index]||[];
+        answers[index]=selected.includes(choice)?selected.filter(value=>value!==choice):[...selected,choice];
+      }else answers[index]=choice;
+      audio.effect();onDirty(true);
+      root.querySelectorAll('[data-answer]').forEach(option=>{
+        const value=Number(option.dataset.answer);
+        const selected=question.type==='multiple_select'?answers[index].includes(value):answers[index]===value;
+        option.setAttribute('aria-pressed',String(selected));
+        option.querySelector('.quiz-answer-check').textContent=selected?'✓':'';
+      });
+      updateSubmit();
+    }
+    if(button.hasAttribute('data-order-from')&&!feedbacks[index]){
+      const from=Number(button.dataset.orderFrom),step=Number(button.dataset.orderStep),to=from+step;
+      const order=answers[index];
+      if(to<0||to>=order.length)return;
+      [order[from],order[to]]=[order[to],order[from]];
+      $('[data-quiz-responses]').innerHTML=quizAnswerFields(question,order,null);
+      const moved=$(`[data-order-from="${to}"][data-order-step="${step}"]:not(:disabled)`)||$(`[data-order-from="${to}"]:not(:disabled)`);
+      moved?.focus();
+      onDirty(true);updateSubmit();
+    }
+    if(button.hasAttribute('data-submit-answer')&&!feedbacks[index]){
+      const answer=normaliseQuizAnswer(question,answers[index]);
+      if(answer===null)return;
       pending=true;button.disabled=true;button.textContent='Submitting…';$('[data-game-error]').textContent='';
+      const controls=[...root.querySelectorAll('[data-quiz-responses] :is(input,select,button):not(:disabled)')];
+      controls.forEach(control=>control.disabled=true);
       try{
-        const feedback=preview?(isPoll(quiz.questions[index])?{type:'poll',questionIndex:index,answerIndex:answers[index]}:{questionIndex:index,answerIndex:answers[index],correctIndex:quiz.questions[index].correctIndex,explanation:quiz.questions[index].explanation}):await onAnswer({questionIndex:index,answerIndex:answers[index]});
-        if(!alive)return;feedbacks[index]=feedback;answers[index]=feedback.answerIndex;onDirty(false);audio.effect(isPoll(quiz.questions[index])?false:feedback.answerIndex===feedback.correctIndex?true:'incorrect');render();$('.quiz-answer-feedback').focus();
-      }catch(e){if(alive){$('[data-game-error]').textContent=e.message;button.disabled=false;button.textContent=isPoll(quiz.questions[index])?'Submit response':'Submit answer';}}
-      finally{pending=false;}
+        const response=usesChoiceIndex(question)?{answerIndex:answer}:{answer};
+        const feedback=preview?quizAnswerFeedback(quiz.questions[index],index,answer):await onAnswer({questionIndex:index,...response});
+        if(!alive)return;
+        feedbacks[index]=feedback;answers[index]=recordedAnswer(feedback);onDirty(false);
+        audio.effect(isPoll(question)?false:answeredCorrectly(feedback)?true:'incorrect');
+        render();$('.quiz-answer-feedback').focus();
+      }catch(error){
+        if(alive){$('[data-game-error]').textContent=error.message;button.disabled=false;button.textContent=isPoll(question)?'Submit response':'Submit answer';}
+      }finally{pending=false;controls.forEach(control=>control.disabled=false);}
     }
     if(button.hasAttribute('data-next') && feedbacks[index]){if(index===quiz.questions.length-1)finish();else{index++;render();$('.quiz-game-question').focus();}}
     if(button.hasAttribute('data-previous') && index){index--;render();$('.quiz-game-question').focus();}
@@ -84,14 +125,35 @@ export function createQuizPlayer({root,quiz,classColours=null,classId='',preview
     }
     if(button.hasAttribute('data-replay')){answers.fill(null);feedbacks.fill(null);index=0;render();$('.quiz-game-question').focus();}
   });
-  listen('input',event=>{if(event.target.matches('[data-player-reflection]'))onDirty(true);if(event.target.matches('[data-music-volume]')){audio.volume(Number(event.target.value)/100);$('[data-music-volume-value]').textContent=event.target.value+'%';}});
+  function updateSubmit(){
+    $('[data-submit-answer]').disabled=normaliseQuizAnswer(questions[index],answers[index])===null;
+  }
+  listen('input',event=>{
+    const field=event.target;
+    if(field.matches('[data-player-reflection]'))onDirty(true);
+    if(field.matches('[data-music-volume]')){audio.volume(Number(field.value)/100);$('[data-music-volume-value]').textContent=field.value+'%';}
+    if(pending||feedbacks[index])return;
+    if(field.matches('[data-quiz-fill]')){
+      answers[index]=field.value;onDirty(true);updateSubmit();
+    }
+    if(field.matches('[data-quiz-match]')){
+      const pairs=answers[index]||Array(questions[index].left.length).fill('');
+      pairs[Number(field.dataset.quizMatch)]=field.value;answers[index]=pairs;
+      const selected=pairs.filter(Boolean);
+      $('[data-match-status]').textContent=new Set(selected).size<selected.length?'Choose a different match for each item.':'';
+      onDirty(true);updateSubmit();
+    }
+  });
   listen('change',event=>{if(event.target.matches('[data-pace]')){pace=Number(event.target.value);startTimer();}});
   render();
   return {destroy(){alive=false;events.abort();stopTimer();pollWatcher?.destroy();audio.destroy();}};
 }
 
 export function createFlashcards({root,quiz,classColours=null,classId=''}){
-  const cards=quiz.questions.filter(q=>!isPoll(q)&&Number.isInteger(q.correctIndex) && q.correctIndex>=0 && q.options[q.correctIndex]).map(q=>({front:q.prompt,back:q.options[q.correctIndex],explanation:q.explanation}));
+  const cards=quiz.questions.filter(q=>!isPoll(q)).map(q=>({
+    front:q.prompt,back:quizAnswerText(q,quizAnswerKey(q)),explanation:q.explanation,
+  })).filter(card=>card.back);
+
   let deck=cards.map((_,i)=>i),index=0,flipped=false,again=new Set(),reviewed=new Set();
   const events=new AbortController();
   const shuffle=()=>{for(let i=deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]];}};

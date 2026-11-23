@@ -6,7 +6,7 @@ import {teacherLessonHTML,boardEvidenceHTML,openEvidencePreview} from './timelin
 import {mountZoomMeeting,openWeeklyZoom} from './zoom-meetings.js?v=20261123-class-transcripts';
 import {renderPublishedGrades} from './gradebook.js?v=20261110-gradebook';
 import {createAssignments} from './assignments-workspace.js?v=20261123-class-transcripts';
-import {createLessonQuiz} from './lesson-quiz.js';
+import {createLessonQuiz} from './lesson-quiz.js?v=20261123-question-types';
 import {quizScoreHTML,teacherStudentHTML} from './quiz-results.js?v=20261119-feedback-table';
 import {api,escape} from './workspace-shared.js';
 import {renderLessonReport} from './lesson-feedback-view.js?v=20261103-skin';

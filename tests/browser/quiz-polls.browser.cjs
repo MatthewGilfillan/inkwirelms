@@ -30,7 +30,7 @@ test('teachers author polls, students vote, and shared totals remain separate fr
    if(p==='/api/drive-config')return route.fulfill({json:{clientId:null}});
    return route.fulfill({json:{}});
   });
-  await page.goto('http://127.0.0.1:8788/__quiz_harness');
+  await page.goto((process.env.INKWIRE_TEST_BASE_URL||'http://127.0.0.1:8788')+'/__quiz_harness');
   await page.evaluate(async({id,lesson})=>{const {createLessonQuiz}=await import('/lesson-quiz.js');window.testQuiz=createLessonQuiz();await window.testQuiz.open(id,lesson);},{id:cid,lesson});
   await page.waitForFunction(()=>document.querySelector('link[data-quiz-styles]')?.sheet);return page;
  }

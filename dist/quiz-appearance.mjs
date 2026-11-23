@@ -21,7 +21,7 @@ export function quizColours(appearance,classColours=null,classId=''){
 }
 export function ensureQuizStyles(){
  if(document.querySelector('link[data-quiz-styles]'))return;
- const link=document.createElement('link');link.rel='stylesheet';link.href=new URL('./quiz-appearance.css',import.meta.url).href;link.dataset.quizStyles='';document.head.append(link);
+ const link=document.createElement('link');link.rel='stylesheet';link.href=new URL('./quiz-appearance.css?v=20261123-question-types',import.meta.url).href;link.dataset.quizStyles='';document.head.append(link);
 }
 export function applyQuizAppearance(element,appearance,classColours=null,classId=''){
  ensureQuizStyles();const a=cleanQuizAppearance(appearance);element.dataset.quizSurface=a.mode;

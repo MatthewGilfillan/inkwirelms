@@ -5,12 +5,12 @@ import {planningAvailable} from './planning-assistant.mjs';
 import {lessonKey} from '../dist/lesson-feedback-model.mjs';
 import {validateQuiz} from './quiz-model.mjs';
 import {manageQuizLink} from './quiz-joining.mjs';
-import {isPoll,gradedCount} from '../dist/quiz-types.mjs';
+import {isPoll,gradedCount,studentQuestion,quizAnswerFeedback,quizReviewKey,normaliseQuizAnswer,correctQuizAnswer,usesChoiceIndex} from '../dist/quiz-types.mjs';
 export {validateQuiz} from './quiz-model.mjs';
 const text=(v,max,label)=>{if(typeof v!=='string' || v.length>max)throw Error(`Check ${label}.`);return v.trim();};
 const scoredTotal=row=>row.graded_total??row.total;
 const result=row=>({score:scoredTotal(row)?row.score:null,total:scoredTotal(row),itemCount:row.total,percentage:scoredTotal(row)?Math.round(row.score/scoredTotal(row)*100):null,submittedAt:row.submitted_at,durationSeconds:Math.max(0,Math.round((row.submitted_at-row.started_at)/1000))});
-const answerFeedback=(q,questionIndex,answerIndex)=>isPoll(q)?{type:'poll',questionIndex,answerIndex}:{questionIndex,answerIndex,correctIndex:q.correctIndex,explanation:q.explanation};
+const quizScore=(questions,answers)=>answers.reduce((score,answer,index)=>score+Number(correctQuizAnswer(questions[index],answer)),0);
 // One vote per enrolled learner: only their first attempt counts, including saved
 // progress. Replays, reconnects and duplicate requests cannot multiply votes.
 async function pollResults(env,classId,lessonId,quiz,{teacher,learnerId}){
@@ -72,17 +72,17 @@ export async function handleLessonQuiz(request,env,user,{json,fail,readJSON}){
     const appearanceContext={classPalette:course.classPalette||null};
     const ai=teacher?{courseRevision:classroom.revision,aiAvailable:planningAvailable(env),aiDraft:await readQuizDraft(env,classId,lessonId)}:{};
     if(!quiz)return {teacher,lessonTitle:lesson.title,quiz:null,revision:0,...appearanceContext,...ai};
-    const questions=JSON.parse(quiz.questions),definition={appearance:cleanQuizAppearance(JSON.parse(quiz.appearance)),title:quiz.title,reflectionPrompt:quiz.reflection_prompt,questions:teacher?questions:questions.map(q=>({...(isPoll(q)?{type:'poll'}:{}),prompt:q.prompt,options:q.options}))};
+    const questions=JSON.parse(quiz.questions),definition={appearance:cleanQuizAppearance(JSON.parse(quiz.appearance)),title:quiz.title,reflectionPrompt:quiz.reflection_prompt,questions:teacher?questions:questions.map(studentQuestion)};
     const base={...appearanceContext,teacher,lessonTitle:lesson.title,quiz:definition,revision:quiz.revision,cancelled:lesson.status==='cancelled',polls:await pollResults(env,classId,lessonId,quiz,{teacher,learnerId:learner?.id})};
     if(teacher)return {...base,...ai,locked:Boolean(await env.DB.prepare('SELECT 1 FROM quiz_attempts WHERE class_id=? AND lesson_id=? LIMIT 1').bind(classId,lessonId).first())};
     const rows=(await attempts()).results,active=rows.find(r=>r.submitted_at===null);
-    const progress=active?JSON.parse(active.answer_progress).map((answerIndex,questionIndex)=>answerFeedback(questions[questionIndex],questionIndex,answerIndex)):[];
-    return {...base,result:quizResult(rows),active:active?.id || null,progress,attempts:rows.filter(r=>r.submitted_at!==null).map(r=>({id:r.id,...result(r),answers:JSON.parse(r.answers),reflection:r.reflection})),...(rows.some(r=>r.submitted_at!==null)?{review:questions.map(q=>isPoll(q)?{type:'poll'}:{correctIndex:q.correctIndex,explanation:q.explanation})}:{})};
+    const progress=active?JSON.parse(active.answer_progress).map((answer,questionIndex)=>quizAnswerFeedback(questions[questionIndex],questionIndex,answer)):[];
+    return {...base,result:quizResult(rows),active:active?.id || null,progress,attempts:rows.filter(r=>r.submitted_at!==null).map(r=>({id:r.id,...result(r),answers:JSON.parse(r.answers),reflection:r.reflection})),...(rows.some(r=>r.submitted_at!==null)?{review:questions.map(quizReviewKey)}:{})};
   };
   if(request.method==='GET')return json(await output());
   if(request.method!=='POST')return fail('Use GET or POST.',405);
   if(request.headers.get('Origin')!==env.APP_ORIGIN || request.headers.get('Sec-Fetch-Site')==='cross-site')return fail('Invalid origin.',403,'INVALID_ORIGIN');
-  let input;try{input=await readJSON(request,90000);}catch{return fail('Check the quiz data.',400,'INVALID_INPUT');}
+  let input;try{input=await readJSON(request,teacher?750000:300000);}catch{return fail('Check the quiz data.',400,'INVALID_INPUT');}
   const now=Date.now();
   if(teacher){
     if(['share-link','renew-link','revoke-link'].includes(input?.action))return manageQuizLink(env,user,input,{classId,lessonId,classroom,lesson,quiz},{json,fail});
@@ -125,8 +125,13 @@ export async function handleLessonQuiz(request,env,user,{json,fail,readJSON}){
   if(!['start','submit','answer','reflection'].includes(input.action))return fail('Choose a quiz action.',400,'INVALID_INPUT');
   const owned=await env.DB.prepare('SELECT * FROM quiz_attempts WHERE id=? AND class_id=? AND lesson_id=? AND learner_id=?').bind(input.attemptId,classId,lessonId,learner.id).first();
   const questions=JSON.parse(quiz.questions);
-  const feedback=(answers)=>answerFeedback(questions[input.questionIndex],input.questionIndex,answers[input.questionIndex]);
-  if(input.action==='answer' && (!Number.isInteger(input.questionIndex) || !questions[input.questionIndex] || !Number.isInteger(input.answerIndex) || input.answerIndex<0 || input.answerIndex>=questions[input.questionIndex].options.length))return fail('Choose an answer to this question.',400,'INVALID_INPUT');
+  const feedback=(answers)=>quizAnswerFeedback(questions[input.questionIndex],input.questionIndex,answers[input.questionIndex]);
+  let answer;
+  if(input.action==='answer'){
+    const question=Number.isInteger(input.questionIndex)?questions[input.questionIndex]:null;
+    answer=question?normaliseQuizAnswer(question,usesChoiceIndex(question)?input.answerIndex:input.answer):null;
+    if(answer===null)return fail('Choose an answer to this question.',400,'INVALID_INPUT');
+  }
   if(input.action==='reflection'){
     if(!owned || owned.submitted_at===null)return fail('Complete your quiz before saving a reflection.',409,'CONFLICT');
     let reflection;try{reflection=text(input.reflection,2000,'your reflection');}catch(e){return fail(e.message,400,'INVALID_INPUT');}
@@ -149,8 +154,8 @@ export async function handleLessonQuiz(request,env,user,{json,fail,readJSON}){
     // prevents concurrent tabs and older batch clients from replacing that answer.
     if(input.questionIndex>progress.length)return fail('Submit the current question first.',409,'CONFLICT');
     if(input.questionIndex===progress.length){
-      const answers=[...progress,input.answerIndex],complete=answers.length===questions.length;
-      const score=complete?answers.reduce((n,a,i)=>n+Number(!isPoll(questions[i]) && a===questions[i].correctIndex),0):null;
+      const answers=[...progress,answer],complete=answers.length===questions.length;
+      const score=complete?quizScore(questions,answers):null;
       const saved=await env.DB.prepare(`UPDATE quiz_attempts SET answer_progress=?,submitted_at=?,score=?,answers=? WHERE id=? AND learner_id=? AND submitted_at IS NULL AND answer_progress=?
         AND EXISTS(SELECT 1 FROM course_overviews WHERE class_id=? AND revision=?) RETURNING id`).bind(JSON.stringify(answers),complete?now:null,score,complete?JSON.stringify(answers):null,owned.id,learner.id,owned.answer_progress,classId,classroom.revision).first();
       if(!saved){
@@ -167,9 +172,11 @@ export async function handleLessonQuiz(request,env,user,{json,fail,readJSON}){
     if(JSON.parse(owned.answer_progress).length)return fail('Continue submitting each question to finish this attempt.',409,'CONFLICT');
     let answers,reflection;try{
       answers=input.answers;reflection=text(input.reflection,2000,'your reflection',true);
-      if(!Array.isArray(answers) || answers.length!==questions.length || answers.some((a,i)=>!Number.isInteger(a) || a<0 || a>=questions[i].options.length))throw Error('Answer every question before submitting.');
+      if(!Array.isArray(answers)||answers.length!==questions.length)throw Error('Answer every question before submitting.');
+      answers=answers.map((a,i)=>normaliseQuizAnswer(questions[i],a));
+      if(answers.includes(null))throw Error('Answer every question before submitting.');
     }catch(e){return fail(e.message,400,'INVALID_INPUT');}
-    const score=answers.reduce((n,a,i)=>n+Number(!isPoll(questions[i]) && a===questions[i].correctIndex),0);
+    const score=quizScore(questions,answers);
     const saved=await env.DB.prepare(`UPDATE quiz_attempts SET submitted_at=?,score=?,answers=?,reflection=? WHERE id=? AND learner_id=? AND submitted_at IS NULL AND answer_progress='[]'
       AND EXISTS(SELECT 1 FROM course_overviews WHERE class_id=? AND revision=?) RETURNING id`).bind(now,score,JSON.stringify(answers),reflection,owned.id,learner.id,classId,classroom.revision).first();
     if(!saved){const retry=await env.DB.prepare('SELECT submitted_at FROM quiz_attempts WHERE id=? AND learner_id=?').bind(owned.id,learner.id).first();if(retry?.submitted_at===null)return fail('The course changed. Reopen the quiz before submitting.',409,'CONFLICT');}

@@ -84,3 +84,63 @@ test('concurrent submissions commit only one answer and cannot race a legacy bul
   if(row.submitted_at===null){assert.deepEqual(JSON.parse(row.answer_progress),[1]);assert.equal(race[1].status,409);}else{assert.equal(row.score,2);assert.deepEqual(JSON.parse(row.answers),[0,0]);assert.equal((await race[0].json()).feedback.answerIndex,0);}
  }finally{f.db.close();}
 });
+
+test('new question types hide their keys, resume saved responses, and score alongside earlier formats',async()=>{
+ const f=await fixture();
+ try{
+  const quiz={...definition,questions:[
+   definition.questions[0],
+   {type:'true_false',prompt:'The narrator tells the story.',correctIndex:0,explanation:''},
+   {type:'multiple_select',prompt:'Find both verbs.',options:['Run','Blue','Read'],correctIndices:[2,0],explanation:''},
+   {type:'fill_blank',prompt:'The French word for coffee is ___.',acceptedAnswers:['café','cafe'],explanation:''},
+   {type:'reorder',prompt:'Put the steps in order.',items:['Read','Annotate','Discuss'],explanation:''},
+   {type:'match',prompt:'Match the book terms.',pairs:[{left:'Writer',right:'Author'},{left:'Storyteller',right:'Narrator'}],explanation:''},
+   {type:'poll',prompt:'How confident are you?',options:['Very','Somewhat']},
+  ]};
+  const save={action:'save',revision:0,quiz};
+  assert.equal((await f.request(users.t,save)).status,200);
+  let state=await (await f.request(users.sa)).json();
+  const questions=state.quiz.questions;
+  assert.equal(state.review,undefined);
+  assert.deepEqual(questions.slice(1,6).map(q=>q.type),['true_false','multiple_select','fill_blank','reorder','match']);
+  assert.deepEqual(questions[1].options,['True','False']);
+  assert.equal(questions[1].correctIndex,undefined);
+  assert.equal(questions[2].correctIndices,undefined);
+  assert.equal(questions[3].acceptedAnswers,undefined);
+  assert.equal(questions[4].items,undefined);
+  assert.equal(questions[5].pairs,undefined);
+  assert.deepEqual([...questions[4].options].sort(),['Annotate','Discuss','Read']);
+  assert.deepEqual([...questions[5].options].sort(),['Author','Narrator']);
+  const attemptId=crypto.randomUUID(),base={revision:1,attemptId};
+  const answer=(questionIndex,body)=>f.request(users.sa,{...base,action:'answer',questionIndex,...body});
+  await f.request(users.sa,{...base,action:'start'});
+  assert.equal((await answer(0,{answerIndex:0})).status,200);
+  assert.equal((await answer(1,{answerIndex:0})).status,200);
+  assert.equal((await answer(2,{answer:[0,0]})).status,400);
+  let feedback=(await (await answer(2,{answer:[2,0]})).json()).feedback;
+  assert.equal(feedback.correct,true);
+  assert.deepEqual(feedback.answer,[0,2]);
+  assert.deepEqual((await (await answer(2,{answer:[1]})).json()).feedback,feedback);
+  state=await (await f.request(users.sa)).json();
+  assert.deepEqual(state.progress[2].answer,[0,2]);
+  assert.equal(state.review,undefined);
+  feedback=(await (await answer(3,{answer:'  CAFE\u0301  '})).json()).feedback;
+  assert.equal(feedback.correct,true);
+  assert.equal((await answer(4,{answer:['Read','Annotate','Unlisted']})).status,400);
+  feedback=(await (await answer(4,{answer:['Read','Discuss','Annotate']})).json()).feedback;
+  assert.equal(feedback.correct,false);
+  assert.equal(feedback.correctText,'Read → Annotate → Discuss');
+  assert.equal((await answer(5,{answer:['Author','Author']})).status,400);
+  assert.equal((await answer(5,{answer:['Author','Narrator']})).status,200);
+  state=await (await answer(6,{answerIndex:1})).json();
+  assert.equal(state.result.first.score,5);
+  assert.equal(state.result.first.total,6);
+  assert.deepEqual(state.review[5].correctAnswer,['Author','Narrator']);
+  const replay={action:'start',revision:1,attemptId:crypto.randomUUID()};
+  await f.request(users.sa,replay);
+  state=await (await f.request(users.sa,{...replay,action:'submit',reflection:'',
+    answers:[0,0,[0,1,2],'cafe',['Read','Annotate','Discuss'],['Author','Narrator'],0]})).json();
+  assert.equal(state.result.latest.score,5);
+  assert.equal(state.result.first.score,5);
+ }finally{f.db.close();}
+});

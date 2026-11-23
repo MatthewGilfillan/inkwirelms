@@ -28,7 +28,7 @@ async function join(){
     }
     const result=await api('/api/quiz-join',{code});if(current!==version)return;
     root.innerHTML=`<p class="quiz-join-eyebrow">YOU’RE IN</p><h1>${escape(result.title)}</h1><p class="quiz-join-muted">Your answers are saved as you go. Reopen to continue or review your results.</p><button type="button" class="quiz-join-primary" data-open-quiz>Open quiz</button><button type="button" data-other-code>Enter another code</button><p data-join-error role="alert"></p>`;
-    const {createLessonQuiz}=await import('./lesson-quiz.js');if(current!==version)return;
+    const {createLessonQuiz}=await import('./lesson-quiz.js?v=20261123-question-types');if(current!==version)return;
     const player=createLessonQuiz();
     // Resolve the code each time it is reopened so an expired or revoked link is not reused.
     $('[data-open-quiz]').onclick=()=>join();$('[data-other-code]').onclick=otherCode;

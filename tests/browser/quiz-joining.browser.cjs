@@ -49,15 +49,15 @@ test('quiz codes and QR links work through sign-in and resume one student attemp
    return route.fulfill({json:{}});
   });return page;
  }
- async function open(page,code){await page.goto('http://127.0.0.1:8788/play.html'+(code?'#code='+code:''));}
+ async function open(page,code){await page.goto((process.env.INKWIRE_TEST_BASE_URL||'http://127.0.0.1:8788')+'/play.html'+(code?'#code='+code:''));}
  try{
   await f.assign();
-  const teacher=await setup(users.t);await teacher.goto('http://127.0.0.1:8788/__quiz_harness');
+  const teacher=await setup(users.t);await teacher.goto((process.env.INKWIRE_TEST_BASE_URL||'http://127.0.0.1:8788')+'/__quiz_harness');
   await teacher.evaluate(async id=>{const {createLessonQuiz}=await import('/lesson-quiz.js');window.testQuiz=createLessonQuiz();await window.testQuiz.open(id,'legacy-1');},cid);
   await teacher.getByRole('button',{name:'Share quiz',exact:true}).click();
   await teacher.getByText('Scan to join',{exact:true}).waitFor();
   const code=(await teacher.getByLabel('Game code',{exact:true}).inputValue()).replace(/ /g,'');
-  const link='http://127.0.0.1:8788/play#code='+code;
+  const link=(process.env.INKWIRE_TEST_BASE_URL||'http://127.0.0.1:8788')+'/play#code='+code;
   await teacher.getByRole('button',{name:'Copy link',exact:true}).click();assert.equal(await teacher.evaluate(()=>window.copiedText),link);
   await teacher.getByRole('button',{name:'Copy code',exact:true}).click();assert.equal(await teacher.evaluate(()=>window.copiedText),code);
   const qr=qrcode(0,'M');qr.addData(link);qr.make();const count=qr.getModuleCount();

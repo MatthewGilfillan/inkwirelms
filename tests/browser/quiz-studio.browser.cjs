@@ -14,7 +14,7 @@ test('Google Forms → review → private draft → editor → game and flashcar
   if(p.endsWith('/roster'))return route.fulfill({json:{students:[]}});return route.fulfill({status:404,json:{message:'Not found'}});
  });
  try{
-  await page.goto('http://127.0.0.1:8788/teacher.html?view=classes');await page.getByRole('tab',{name:'Timeline',exact:true}).click();await page.getByRole('button',{name:'Set up quiz',exact:true}).first().click();
+  await page.goto((process.env.INKWIRE_TEST_BASE_URL||'http://127.0.0.1:8788')+'/teacher.html?view=classes');await page.getByRole('tab',{name:'Timeline',exact:true}).click();await page.getByRole('button',{name:'Set up quiz',exact:true}).first().click();
   async function fillsWindow(){assert.equal(await page.locator('.quiz-studio-dialog').evaluate(el=>{const r=el.getBoundingClientRect();return r.x===0&&r.y===0&&Math.abs(r.width-innerWidth)<1&&Math.abs(r.height-innerHeight)<1;}),true,'teacher quiz editor fills the viewport');}
   await fillsWindow();await page.setViewportSize({width:1512,height:860});await fillsWindow();await page.setViewportSize({width:1440,height:1100});
   await page.locator('[data-source=forms]').click();await page.locator('[data-forms-link]').fill('https://forms.gle/short');await page.locator('[data-forms-connect]').click();await page.locator('[data-forms-status]').getByText(/owner or editor/).waitFor();assert.equal(reads,0);

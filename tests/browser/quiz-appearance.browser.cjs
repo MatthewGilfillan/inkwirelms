@@ -18,7 +18,7 @@ test('quiz designs are independent of workspace theme, persist for students and 
  async function setup(user){const page=await browser.newPage({viewport:{width:1440,height:1000}});page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/__quiz_harness',r=>r.fulfill({contentType:'text/html',body:`<!doctype html><html><head>${styles}<style>*{animation:none!important;transition:none!important}</style></head><body data-lms-skin></body></html>`}));
   await page.route('**/api/**',async route=>{const req=route.request(),p=new URL(req.url()).pathname;if(p.startsWith('/api/lesson-quizzes/')){const res=await f.request(user,req.method()==='POST'?req.postDataJSON():undefined,p.split('/').at(-1));return route.fulfill({status:res.status,json:await res.json()});}if(p.startsWith('/api/course-resources/'))return route.fulfill({json:{available:false,resources:[]}});if(p==='/api/drive-config')return route.fulfill({json:{clientId:null}});return route.fulfill({json:{}});});
-  await page.goto('http://127.0.0.1:8788/__quiz_harness');await page.evaluate(async id=>{const {createLessonQuiz}=await import('/lesson-quiz.js');window.testQuiz=createLessonQuiz();await window.testQuiz.open(id,'legacy-1');},cid);await page.waitForFunction(()=>document.querySelector('link[data-quiz-styles]')?.sheet);return page;
+  await page.goto((process.env.INKWIRE_TEST_BASE_URL||'http://127.0.0.1:8788')+'/__quiz_harness');await page.evaluate(async id=>{const {createLessonQuiz}=await import('/lesson-quiz.js');window.testQuiz=createLessonQuiz();await window.testQuiz.open(id,'legacy-1');},cid);await page.waitForFunction(()=>document.querySelector('link[data-quiz-styles]')?.sheet);return page;
  }
  try{
   const teacher=await setup(users.t);
