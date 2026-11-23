@@ -49,7 +49,7 @@ export async function handleClasses(request, env, user, { json, fail, readJSON }
       json_extract(o.content, '$.lessonMinutes') AS courseMinutes, json_extract(o.content, '$.pacing') AS coursePacing, json_extract(o.content, '$.lessonCount') AS courseLessonCount FROM classes c LEFT JOIN course_overviews o ON o.class_id = c.id
       WHERE c.deleted_at IS NULL AND (c.owner_id = ? OR EXISTS (SELECT 1 FROM class_teachers m WHERE m.class_id = c.id AND m.user_id = ?))
       ORDER BY c.created_at DESC, c.id`).bind(user.id, user.id, user.id).all();
-    return json({ classes: rows.results.map(({demoRequestId,paletteJSON,...row})=>({...row,classPalette:paletteJSON?JSON.parse(paletteJSON):null,...(demoKey(demoRequestId)?{demoKey:demoKey(demoRequestId)}:{})})) });
+    return json({ userId:user.id, classes: rows.results.map(({demoRequestId,paletteJSON,...row})=>({...row,classPalette:paletteJSON?JSON.parse(paletteJSON):null,...(demoKey(demoRequestId)?{demoKey:demoKey(demoRequestId)}:{})})) });
   }
   const inviteMatch = path.match(/^\/api\/classes\/([a-f0-9-]{36})\/invite$/);
   const lifecycleMatch = path.match(/^\/api\/classes\/([a-f0-9-]{36})\/(delete|restore)$/);

@@ -1,5 +1,6 @@
 import {LIVE_TEACHING} from '../dist/product.mjs';
 import {applyClassPalette} from '../dist/class-palettes.mjs';
+import {lastClassLocation} from '../dist/class-navigation.mjs';
 import {loadOrganisationBranding} from '../dist/organisation-branding.js';
 import {notebookBoardReference,isBlankNotebookDocument} from './notebook-board-page.mjs';
 import {yDocToProsemirrorJSON} from '@tiptap/y-tiptap';
@@ -78,7 +79,17 @@ function updateLinks(){
   const url=new URL(location.href);for(const k of ['notebookId','sectionId','pageId'])url.searchParams.delete(k);
   if(book)url.searchParams.set('notebookId',book.id);if(selection?.sectionId)url.searchParams.set('sectionId',selection.sectionId);if(selection?.pageId)url.searchParams.set('pageId',selection.pageId);
   const c=$('#class-filter').value;if(c)url.searchParams.set('classId',c);else url.searchParams.delete('classId');history.replaceState(null,'',url);
-  const master=new URL(url);for(const k of ['classId','notebookId','sectionId','pageId'])master.searchParams.delete(k);$('#master-link').href=master;
+  const back=$('#notebook-back-class');
+  if(library?.role==='teacher'&&!practice){
+    const origin=query.get('returnClass'),remembered=lastClassLocation(library.userId);
+    const classId=[origin,book?.classId,c,remembered?.classId].find(id=>library.classes.some(item=>item.id===id));
+    if(classId){
+      const tab=(classId===origin&&query.get('returnTab'))||(classId===remembered?.classId&&remembered.tab)||'dashboard';
+      back.href='/teacher?'+new URLSearchParams({view:'classes',class:classId,tab});
+      back.hidden=false;
+    }else back.hidden=true;
+  }else back.hidden=true;
+  const master=new URL(url);for(const k of ['classId','notebookId','sectionId','pageId','returnClass','returnTab'])master.searchParams.delete(k);$('#master-link').href=master;
   for(const [id,role] of [['student-preview','student'],['parent-preview','parent']]){const link=new URL(url);link.searchParams.set('role',role);$('#'+id).href=link;}
 }
 function pane(name){$('#folio-grid').dataset.pane=name;$('#mobile-pane').value=name;notebookNavigation.setPane(name);}
@@ -227,6 +238,7 @@ titleField.oninput=()=>titleSession?.change(titleField.value);
 titleField.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();titleSession?.flush();window.InkWireEditor.focusPage();}if(event.key==='Escape'){event.preventDefault();titleSession?.cancel();titleField.value=titleSession?.value||'';titleField.blur();}};
 titleField.onblur=()=>titleSession?.flush();
 $('#notebook-home').onclick=event=>{if(!mayNavigate())event.preventDefault();};
+$('#notebook-back-class').onclick=event=>{if(!mayNavigate())event.preventDefault();};
 $('.notebook-site-header').addEventListener('click',event=>{if(event.target.closest('a[href]') && !mayNavigate())event.preventDefault();});
 const accountMenu=$('.today-account');
 document.addEventListener('click',event=>{if(!accountMenu.contains(event.target))accountMenu.open=false;});

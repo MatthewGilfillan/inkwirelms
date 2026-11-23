@@ -220,6 +220,21 @@ dialog{width:min(480px,calc(100vw - 32px));max-height:calc(100dvh - 40px);overfl
   padding-top: .25rem;
   border-top: 1px solid var(--class-line, var(--theme-line, #d7e2e8));
 }
+@media (min-width: 761px) {
+  .class-workspace-sidebar {
+    position: sticky;
+    inset-block-start: var(--class-sidebar-top, 6rem);
+    max-block-size: calc(100dvh - var(--class-sidebar-top, 6rem) - 1rem);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .class-settings-panel {
+    position: static;
+    box-sizing: border-box;
+    width: 100%;
+    margin-block-start: .35rem;
+  }
+}
 @media (max-width: 760px) {
   .class-workspace-layout { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
   .class-workspace-sidebar {

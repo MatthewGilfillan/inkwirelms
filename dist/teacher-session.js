@@ -16,12 +16,14 @@ import {createTeacherToday} from './teacher-today.js?v=20261119-class-palettes';
 import {createClassDashboard} from './class-dashboard.js?v=20261123-class-dashboard';
 import {billingSchedule} from './schedule-model.mjs';
 import {lessonKey} from './lesson-feedback-model.mjs';
+import {lastClassLocation,rememberClassLocation} from './class-navigation.mjs';
 const $=selector=>document.querySelector(selector);
 const list=$('#class-list'),status=$('#dashboard-status'),retry=$('#retry-classes');
 let loading=false,createRequestId='',addRequestId='',classrooms=[],returnFocus,addingClass='',sharing=null;
 const rosters=new Map();
 let notificationEntryHandled=false;
 let currentView='today',deletingClass='',activeClassId='',activeTab='dashboard',progressVersion=0;
+let classViewerId='';
 const classTabs=new Map();
 function problem(error) {status.textContent=error.message;if(error.status===401){list.replaceChildren();location.replace('/account');}}
 function openDialog(id,button){
@@ -50,6 +52,7 @@ const tabs = [
   ['notebooks', 'Notebooks', 'book'],
   ['files', 'Class files', 'folder'],
 ];
+const isClassTab = tab => tab!=='notebooks'&&tabs.some(([id])=>id===tab);
 list.innerHTML=`<div id="class-empty" class="empty-classes" hidden><h2>No classes yet</h2><p>Create your first class, or join one with an invite code.</p></div><div id="class-workspace" hidden>
   <h1 class="visually-hidden">Class workspace</h1><div class="class-workspace-heading"><div class="class-selection"><label for="selected-class">Class</label><div class="class-selection-title-row"><select id="selected-class"></select><span data-class-organisation hidden></span></div><div class="class-selection-detail"><p id="selected-class-detail"></p><span class="class-badge" id="class-membership"></span></div></div><div id="selected-class-progress" aria-live="polite"></div><div class="class-header-actions"></div></div>
   <div class="class-workspace-layout">
@@ -78,8 +81,18 @@ list.innerHTML=`<div id="class-empty" class="empty-classes" hidden><h2>No classe
   </div>
 </div>`;
 const classTabList = list.querySelector('.class-tab-list');
+const classSidebar = list.querySelector('.class-workspace-sidebar');
 const classSettings = $('#selected-class-settings');
 const settingsTrigger = classSettings.querySelector('summary');
+const workspaceHeader = $('.workspace-header');
+function positionClassSidebar(){
+  classSidebar.style.setProperty('--class-sidebar-top',Math.ceil(workspaceHeader.getBoundingClientRect().height+16)+'px');
+}
+positionClassSidebar();
+new ResizeObserver(positionClassSidebar).observe(workspaceHeader);
+classSettings.addEventListener('toggle',()=>{
+  if(classSettings.open)classSidebar.scrollTop=classSidebar.scrollHeight;
+});
 function closeClassSettings(){
   classSettings.open=false;
   settingsTrigger.focus({preventScroll:true});
@@ -174,7 +187,15 @@ function renderClasses(){
     $('#selected-class').value=activeClassId;renderClassHeading();
     if(activeTab==='dashboard')refreshClassDashboard(activeClassId);
     else{loadRoster(activeClassId);if(activeTab==='overview' && !coursePlanner.isOpen())showClassTab('overview');}
-  }else {coursePlanner.reset();classDashboard.clear();teacherTimeline.clear();activeClassId='';if(classrooms.length)selectClass(classrooms.some(c=>c.id===new URLSearchParams(location.search).get('class'))?new URLSearchParams(location.search).get('class'):classrooms[0].id);}
+  }else{
+    coursePlanner.reset();classDashboard.clear();teacherTimeline.clear();activeClassId='';
+    const requested=new URLSearchParams(location.search).get('class'),remembered=lastClassLocation(classViewerId);
+    const id=[requested,remembered?.classId].find(id=>classrooms.some(c=>c.id===id))||classrooms[0]?.id;
+    if(id){
+      if(remembered?.classId===id&&isClassTab(remembered.tab))classTabs.set(id,remembered.tab);
+      selectClass(id);
+    }
+  }
   if(currentView==='classes')showView('classes');
 }
 function renderClassHeading(){
@@ -214,14 +235,21 @@ async function selectClass(id){
   coursePlanner.reset();classDashboard.clear();teacherTimeline.clear();classCalendar.clear();classFiles.clear();assignments.clear();classAssessment.clear();
   progressVersion++;activeClassId=id;loadOrganisationBranding(currentView==='classes'?id:'');$('#selected-class-progress').innerHTML='<p class="class-progress-message">Loading course progress…</p>';$('#student-search').value='';$('#selected-roster').textContent='Loading students…';$('#roster-count').textContent='';renderClassHeading();
   const query=new URLSearchParams(location.search),requestedTab=query.get('tab');
-  await showClassTab(classTabs.get(id)||(query.get('class')===id&&tabs.some(([tab])=>tab===requestedTab)?requestedTab:'dashboard'));
+  await showClassTab(query.get('class')===id&&isClassTab(requestedTab)?requestedTab:classTabs.get(id)||'dashboard');
   if(activeClassId!==id)return false;
   if(!['overview','dashboard','students'].includes(activeTab))loadClassProgress(id);
   if(!['students','dashboard'].includes(activeTab))loadRoster(id);
   return true;
 }
 async function showClassTab(tab,button,lessonIndex,goalEdit){
-  if(!activeClassId)return;if(activeTab==='assessment'&&!classAssessment.canLeave())return;if(classFiles.isBusy()){status.textContent='Wait for the file upload or sharing change to finish.';return;}if(tab==='notebooks'){if(!coursePlanner.canLeave())return;coursePlanner.reset();location.assign('/notebooks?'+new URLSearchParams({classId:activeClassId}));return;}activeTab=tab;classTabs.set(activeClassId,tab);
+  if(!activeClassId)return;if(activeTab==='assessment'&&!classAssessment.canLeave())return;if(classFiles.isBusy()){status.textContent='Wait for the file upload or sharing change to finish.';return;}if(tab==='notebooks'){
+    if(!coursePlanner.canLeave())return;
+    coursePlanner.reset();
+    const query=new URLSearchParams({classId:activeClassId,returnClass:activeClassId,returnTab:activeTab});
+    location.assign('/notebooks?'+query);
+    return;
+  }
+  activeTab=tab;classTabs.set(activeClassId,tab);
   for (const [id] of tabs) {
     const selected = id === tab;
     const tabButton = $('#class-tab-' + id);
@@ -229,7 +257,11 @@ async function showClassTab(tab,button,lessonIndex,goalEdit){
     tabButton.tabIndex = selected ? 0 : -1;
     $('#class-panel-' + id).hidden = !selected;
   }
-  const url=new URL(location.href);if(currentView==='classes'){url.searchParams.set('class',activeClassId);url.searchParams.set('tab',tab);history.replaceState(null,'',url);}
+  if(currentView==='classes'){
+    const url=new URL(location.href);
+    url.searchParams.set('class',activeClassId);url.searchParams.set('tab',tab);history.replaceState(null,'',url);
+    rememberClassLocation(classViewerId,activeClassId,tab);
+  }
   if(tab==='dashboard')await refreshClassDashboard(activeClassId);
   if(tab==='assessment')await classAssessment.refresh();
   if(tab==='assignments')return assignments.load(activeClassId);
@@ -293,7 +325,10 @@ function showView(view){
   const url=new URL(location.href);if(view==='today')url.searchParams.delete('view');else url.searchParams.set('view',view);history.replaceState(null,'',url);
   if(view==='calendar')calendar.refresh();if(view==='trash')loadTrash();if(view==='assessment')assessmentWorkspace.refresh();
 }
-document.querySelectorAll('[data-teacher-view]').forEach(b=>b.onclick=()=>{showView(b.dataset.teacherView);if(b.dataset.teacherView==='classes'&&activeClassId)showClassTab('dashboard',b);});
+document.querySelectorAll('[data-teacher-view]').forEach(b=>b.onclick=()=>{
+  showView(b.dataset.teacherView);
+  if(b.dataset.teacherView==='classes'&&currentView==='classes'&&activeClassId)showClassTab(activeTab,b);
+});
 $('#retry-trash').onclick=loadTrash;
 $('#class-trash').addEventListener('click',async event=>{
   const button=event.target.closest('[data-restore-class]');if(!button||button.disabled)return;button.disabled=true;
@@ -327,7 +362,12 @@ async function loadRoster(classId){
 }
 async function loadClasses(force=false){
   if(loading||(!force && coursePlanner.hasUnsavedChanges()))return;loading=true;retry.hidden=true;status.textContent='Loading your classes…';
-  try{classrooms=(await api('/api/classes')).classes;renderClasses();calendar.refresh();today.refresh();const query=new URLSearchParams(location.search),notificationClass=query.get('notificationClass');if(!notificationEntryHandled&&notificationClass){notificationEntryHandled=true;if(classrooms.some(c=>c.id===notificationClass)){const index=query.get('notificationLesson');await openCourseTab(notificationClass,null,index!==null&&/^\d+$/.test(index)?Number(index):undefined);}const url=new URL(location.href);url.searchParams.delete('notificationClass');url.searchParams.delete('notificationLesson');history.replaceState(null,'',url);}if(currentView==='trash')await loadTrash();if(currentView==='assessment')assessmentWorkspace.refresh();status.textContent='';}
+  try{
+    const result=await api('/api/classes');
+    if(classViewerId&&result.userId&&classViewerId!==result.userId){location.reload();return;}
+    classViewerId=result.userId||'';
+    classrooms=result.classes;
+    renderClasses();calendar.refresh();today.refresh();const query=new URLSearchParams(location.search),notificationClass=query.get('notificationClass');if(!notificationEntryHandled&&notificationClass){notificationEntryHandled=true;if(classrooms.some(c=>c.id===notificationClass)){const index=query.get('notificationLesson');await openCourseTab(notificationClass,null,index!==null&&/^\d+$/.test(index)?Number(index):undefined);}const url=new URL(location.href);url.searchParams.delete('notificationClass');url.searchParams.delete('notificationLesson');history.replaceState(null,'',url);}if(currentView==='trash')await loadTrash();if(currentView==='assessment')assessmentWorkspace.refresh();status.textContent='';}
   catch(error){problem(error);retry.hidden=false;}finally{loading=false;}
 }
 for(const [id,route]of[['create-form','/api/classes'],['join-form','/api/classes/join']]){
