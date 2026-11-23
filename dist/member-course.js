@@ -2,7 +2,7 @@ import {LIVE_TEACHING} from './product.mjs';
 import {applyClassPalette} from './class-palettes.mjs';
 import {timelineState,focusedTimeline} from './timeline-model.mjs';
 import {lessonSessionControls} from './lesson-session.js';
-import {teacherLessonHTML,boardEvidenceHTML,openEvidencePreview} from './timeline-view.js?v=20261123-class-transcripts';
+import {teacherLessonHTML,boardEvidenceHTML,openEvidencePreview} from './timeline-view.js?v=20261123-lesson-headings';
 import {mountZoomMeeting,openWeeklyZoom} from './zoom-meetings.js?v=20261123-class-transcripts';
 import {renderPublishedGrades} from './gradebook.js?v=20261110-gradebook';
 import {createAssignments} from './assignments-workspace.js?v=20261123-class-transcripts';
@@ -108,7 +108,9 @@ export function createMemberCourse({teacher=false,parent=false,root=null,onEditL
         const reportRoot=$(`[data-timeline-lesson="${lesson.id}"]`);
         if(data.teacher){
           const students=new Set([...(lesson.quiz?.results||[]),...(lesson.report?.assessments||[])].map(s=>s.learnerId));
-          reportRoot.innerHTML=`${lesson.report?.summary?'<details class="timeline-details"><summary>Class Summary</summary><div data-teacher-recap></div></details>':''}<details class="timeline-details timeline-assessments"><summary>Student assessments${students.size?` <span class="timeline-count">${students.size}</span>`:''}</summary><div>${teacherStudentHTML(lesson)}</div></details>`;
+          reportRoot.innerHTML=`${lesson.report?.summary?'<details class="timeline-details"><summary>Class Summary</summary><div data-teacher-recap></div></details>':''}
+            <details class="timeline-details timeline-assessments"><summary>Student assessments${students.size?` <span class="timeline-count">${students.size}</span>`:''}</summary><div>${teacherStudentHTML(lesson)}</div></details>
+            ${lesson.billing?`<details class="timeline-details"><summary>Class billing</summary><p>${escape(lesson.billing)}</p></details>`:''}`;
           if(lesson.report?.summary)renderSummary(reportRoot.querySelector('[data-teacher-recap]'),lesson.report.summary);
         }else if(lesson.report)renderLessonReport(reportRoot,lesson.report,lesson.homework,lesson.report.assessment,{parent:parent||data.demo,includeHomework:false});
       }

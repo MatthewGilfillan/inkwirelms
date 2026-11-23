@@ -6,7 +6,7 @@ import {createAssignments} from './assignments-workspace.js?v=20261123-class-tra
 import {createAssessmentWorkspace} from './assessment-workspace.js?v=20261118-class-identity';
 import {createClassSetup} from './class-setup.js?v=20261103-standards';
 import {createClassFiles} from './class-files.js?v=20261123-class-transcripts';
-import {createMemberCourse} from './member-course.js?v=20261123-question-types';
+import {createMemberCourse} from './member-course.js?v=20261123-lesson-headings';
 import {api,escape,copy,signOut,requestId} from './workspace-shared.js';
 import {createCoursePlanner} from './course-planner.js?v=20261123-question-types';
 import {courseIcon} from './course-overview.js?v=20261123-class-settings';

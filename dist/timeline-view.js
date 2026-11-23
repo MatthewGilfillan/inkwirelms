@@ -1,16 +1,21 @@
 import {escape} from './workspace-shared.js';
+import {lessonTopic,timelineLessonDateTime} from './lesson-labels.mjs';
 
 export function teacherLessonHTML(lesson,course,{classId,editable=false}={}){
   const standardsURL='/teacher?'+new URLSearchParams({view:'assessment',assessment:'gradebook',class:classId,activitySource:'lesson:'+lesson.id});
+  const subject=[...new Set([lessonTopic(lesson.title),lessonTopic(lesson.section)].filter(Boolean))].join(' · ');
   return `<article class="timeline-lesson ${lesson.status==='cancelled'?'is-cancelled':''}">
     <span class="timeline-number" aria-hidden="true">${lesson.number}</span>
     <div class="timeline-content timeline-compact">
       <header class="timeline-heading">
-        <div class="timeline-title"><span class="teacher-eyebrow">LESSON ${lesson.number}</span><span class="timeline-focus-label" data-lesson-focus-label></span><h3>${escape(lesson.title)}</h3></div>
+        <div class="timeline-title">
+          <h3 title="${escape('Time zone: '+(course.timeZone||'Class time zone'))}">${escape(timelineLessonDateTime(course,lesson))}</h3>
+          ${subject?`<p class="timeline-topic">${escape(subject)}</p>`:''}
+          <span class="timeline-focus-label" data-lesson-focus-label></span>
+        </div>
         <div class="timeline-state"><span class="class-badge" data-lesson-status></span><small data-lesson-readiness></small></div>
       </header>
-      <div class="timeline-metadata"><p class="timeline-date">${escape(lesson.date||'Date to be set')} · <span title="Time zone: ${escape(course.timeZone||'Class time zone')}">${escape(lesson.startTime||course.startTime)}</span> · ${lesson.lessonMinutes??course.lessonMinutes} min${lesson.section?' · '+escape(lesson.section):''}</p>${lesson.billing?`<span class="lesson-billing">${escape(lesson.billing)}</span>`:''}</div>
-      ${lesson.rescheduledFrom?`<p class="planner-hint">Rescheduled from ${escape(lesson.rescheduledFrom.date)} · ${escape(lesson.rescheduledFrom.startTime)}</p>`:''}
+      ${lesson.rescheduledFrom?`<p class="planner-hint">Rescheduled from ${escape(timelineLessonDateTime(course,lesson.rescheduledFrom))}</p>`:''}
       <section class="timeline-goals"><h4>Learning goals</h4><p>${escape(lesson.goal||'Add learning goals in the course overview.')}</p></section>
       <div class="timeline-actions"><div class="timeline-actions-main">
         <button type="button" class="teacher-button secondary" data-timeline-feedback="${escape(lesson.id)}" disabled>Lesson feedback</button>

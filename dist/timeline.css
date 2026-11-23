@@ -15,12 +15,11 @@
 html[data-lms-theme=dark] .timeline-header-settings>div{background:#142238}
 /* A lesson overview keeps actions and materials together; detail opens in place. */
 .timeline-compact .timeline-title{min-width:0}
-.timeline-compact .timeline-title h3{margin:8px 0 0!important;line-height:1.4}
+.timeline-compact .timeline-title h3{margin:0!important;line-height:1.4}
+.timeline-compact .timeline-topic{margin:.3rem 0 0;font-size:.9rem;line-height:1.5}
 .timeline-compact .timeline-heading{align-items:flex-start}
-.timeline-compact .timeline-focus-label{display:inline;margin:0 0 0 12px;font-size:.73rem}
+.timeline-compact .timeline-focus-label{display:inline-block;margin:.35rem 0 0;font-size:.73rem}
 .timeline-compact .timeline-focus-label:empty{display:none}
-.timeline-compact .timeline-metadata{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;margin:8px 0 14px}
-.timeline-compact .timeline-metadata p,.timeline-compact .timeline-metadata .lesson-billing{margin:0!important}
 .timeline-compact .timeline-goals{display:flex;align-items:baseline;gap:8px 16px;flex-wrap:wrap;border-left:3px solid #80b9ae;padding:8px 12px;background:#ffffff75;border-radius:0 8px 8px 0}
 .timeline-compact .timeline-goals h4{font-size:.78rem;margin:0;white-space:nowrap;color:#366961}
 .timeline-compact .timeline-goals p{margin:0;flex:1;min-width:min(220px,100%);font-size:.9rem;line-height:1.5;white-space:pre-wrap}
@@ -128,7 +127,7 @@ html[data-lms-theme=dark] .timeline-zoom-compact .timeline-zoom-bar>a.teacher-bu
 html[data-lms-theme=dark] .timeline-count{background:#35475f;color:#dce6f5}
 html[data-lms-theme=dark] :is(.timeline-evidence-card,.timeline-evidence-dialog){background:#16263c;color:#e6edf8;border-color:#52627a}
 html[data-lms-theme=dark] .timeline-evidence-caption small{color:#b9c8d9}
-@media(max-width:650px){.timeline-compact .timeline-actions-main{width:auto}.timeline-compact .timeline-title{flex:1}.timeline-compact .timeline-focus-label{display:block;margin:5px 0 0}.timeline-compact .timeline-metadata{gap:6px}.timeline-compact .timeline-goals{display:block}.timeline-compact .timeline-goals p{margin-top:4px}.timeline-compact .timeline-actions{align-items:flex-start}.timeline-zoom-bar{gap:8px 12px}.timeline-meeting-details{margin-left:0}.timeline-evidence-dialog{padding:14px}.timeline-evidence-dialog header{align-items:flex-start}.timeline-evidence-dialog h2{font-size:1rem!important}}
+@media(max-width:650px){.timeline-compact .timeline-actions-main{width:auto}.timeline-compact .timeline-title{flex:1}.timeline-compact .timeline-focus-label{display:block;margin:5px 0 0}.timeline-compact .timeline-goals{display:block}.timeline-compact .timeline-goals p{margin-top:4px}.timeline-compact .timeline-actions{align-items:flex-start}.timeline-zoom-bar{gap:8px 12px}.timeline-meeting-details{margin-left:0}.timeline-evidence-dialog{padding:14px}.timeline-evidence-dialog header{align-items:flex-start}.timeline-evidence-dialog h2{font-size:1rem!important}}
 
 .zoom-video-icon{display:inline-block;width:19px;height:19px;flex:none;vertical-align:middle}
 .teacher-button:is(.zoom-join-action,.zoom-review-action){display:inline-flex;align-items:center;gap:9px}

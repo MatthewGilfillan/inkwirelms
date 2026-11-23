@@ -1,9 +1,15 @@
 import {PRINT_SECTION} from './notebook-model.mjs';
+import {lessonTopic} from '../dist/lesson-labels.mjs';
 export const TEACHER_BOOK='teacher';
 export const lessonSectionId=(lesson,index)=>'lesson-'+(lesson.id||'legacy-'+(index+1));
 export function lessonSections(course){
  if(!course?.lessons?.length||course.autoNotebookSections===false)return [];
- return course.lessons.map((lesson,index)=>({id:lessonSectionId(lesson,index),title:(`Lesson ${index+1}`+(lesson.date?' · '+new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(lesson.date+'T12:00:00Z')):'')+' · '+lesson.title).slice(0,120),lessonId:lesson.id||'legacy-'+(index+1),position:index,automatic:true}));
+ const formatDate=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
+ return course.lessons.map((lesson,index)=>{
+   const date=lesson.date?formatDate.format(new Date(lesson.date+'T12:00:00Z')):'';
+   const title=[`Lesson ${index+1}`,date,lessonTopic(lesson.title)].filter(Boolean).join(' · ').slice(0,120);
+   return {id:lessonSectionId(lesson,index),title,lessonId:lesson.id||'legacy-'+(index+1),position:index,automatic:true};
+ });
 }
 export function organizeItems(items,metadata={}){
  const values=items.map((item,index)=>({...item,position:item.position??index,...metadata[item.id]}));

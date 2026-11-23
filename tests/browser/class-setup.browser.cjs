@@ -44,7 +44,10 @@ test('create timetable, cross out two weeks, preserve session details, share a f
     await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.screenshot({path:'/tmp/inkwire-setup-mobile.png',fullPage:true});
     await page.getByRole('button',{name:'Save timetable',exact:true}).click();await page.locator('[data-course-overview]').waitFor({state:'visible'});
     saved=JSON.parse(f.db.prepare('SELECT content FROM course_overviews WHERE class_id=?').get(row.id).content);assert.equal(saved.lessons[0].goal,'Explore the author’s background.');assert.equal(saved.lessons[1].title,'Week 1 Lesson 2');assert.equal(saved.lessons[1].startTime,'10:00');
-    await page.setViewportSize({width:1360,height:1000});await page.getByRole('tab',{name:'Timeline',exact:true}).click();await page.getByRole('heading',{name:/Week 1 Lesson 1/}).waitFor();
+    await page.setViewportSize({width:1360,height:1000});await page.getByRole('tab',{name:'Timeline',exact:true}).click();const lesson=page.locator('#class-panel-timeline .timeline-lesson').nth(1);
+    await lesson.getByRole('heading',{name:'Saturday January 2, 2027 - 10:00-11:00',exact:true}).waitFor();
+    assert.equal(await lesson.locator('.timeline-number').textContent(),'2');
+    assert.equal(await lesson.getByText('Week 1 Lesson 2',{exact:true}).count(),0);
     await page.getByRole('tab',{name:'Class files',exact:true}).click();await page.getByRole('button',{name:'Class transcripts',exact:true}).waitFor();
     await page.locator('[data-files-input]').setInputFiles({name:'Reading guide.txt',mimeType:'text/plain',buffer:Buffer.from('Original reading guide for this test.')});await page.getByRole('button',{name:'Upload files',exact:true}).click();await page.getByRole('heading',{name:'Reading guide.txt',exact:true}).waitFor();
     assert.equal(f.db.prepare('SELECT student_download FROM class_files WHERE class_id=?').get(row.id).student_download,0);
