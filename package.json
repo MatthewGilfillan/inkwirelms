@@ -7,7 +7,9 @@
     "test": "node --test tests/*.test.cjs",
     "test:browser": "node scripts/test-browser.mjs",
     "check:deployment": "node scripts/check-deployment.mjs",
-    "deploy": "npm run check:deployment && npm run build && wrangler deploy"
+    "deploy": "npm run check:deployment && npm run build && wrangler deploy",
+    "config:production": "node scripts/prepare-production-config.mjs",
+    "deploy:production": "npm run config:production && wrangler deploy --config wrangler.production.jsonc"
   },
   "dependencies": {
     "@liveblocks/client": "3.24.5",
