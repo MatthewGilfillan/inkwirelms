@@ -65,6 +65,13 @@ html[data-lms-theme=dark] .timeline-header-settings>div{background:#142238}
 .timeline-assessment-table th:first-child{width:25%;position:sticky;left:0;z-index:1;box-shadow:1px 0 var(--class-line,#d7e2e7)}
 .timeline-assessment-table tbody th{background:var(--class-panel,#fff);font-weight:600;overflow-wrap:anywhere}
 .timeline-assessment-student{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap}
+.timeline-rating-edit{display:grid;place-items:center;width:30px;height:30px;padding:0;border:1px solid transparent;border-radius:6px;background:transparent;color:inherit;cursor:pointer}
+.timeline-rating-edit:is(:hover,:focus-visible){border-color:currentColor}
+.timeline-rating-edit svg{width:16px;height:16px}
+.lesson-feedback.lesson-rating-editor{width:min(540px,calc(100% - 24px))}
+.lesson-rating-editor [data-rating-student]{font-weight:650}
+.lesson-rating-editor [data-rating-error]{color:var(--danger,#9b2935)}
+.lesson-rating-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;margin-block:16px}
 .timeline-attendance{font-size:.63rem;font-weight:500;border-radius:99px;padding:2px 7px;background:#e4f5ed;color:#24664f;white-space:nowrap}
 .timeline-attendance[data-attendance=absent]{background:#edf0f4;color:#59677a}
 .timeline-rating{display:flex;align-items:center;gap:8px;flex-wrap:wrap;line-height:1.4;min-height:24px}
@@ -127,13 +134,14 @@ html[data-lms-theme=dark] .timeline-meeting-details>summary{color:#c1cfe0}
 html[data-lms-theme=dark] .timeline-compact .timeline-details{border-color:#43556c}
 html[data-lms-theme=dark] .timeline-compact .timeline-item-label{color:#b9c8d9}
 html[data-lms-theme=dark] :is(.timeline-schedule,.timeline-view-toolbar p){color:#b9c8d9}
-html[data-lms-theme=dark] .timeline-zoom-compact .timeline-zoom-bar>a.teacher-button{color:#163c38!important}
+html[data-lms-theme=dark] .timeline-zoom-compact .zoom-action-group>a.teacher-button{color:#163c38!important}
 html[data-lms-theme=dark] .timeline-count{background:#35475f;color:#dce6f5}
 html[data-lms-theme=dark] :is(.timeline-evidence-card,.timeline-evidence-dialog){background:#16263c;color:#e6edf8;border-color:#52627a}
 html[data-lms-theme=dark] .timeline-evidence-caption small{color:#b9c8d9}
 @media(max-width:650px){.timeline-compact .timeline-actions-main{width:auto}.timeline-compact .timeline-title{flex:1}.timeline-compact .timeline-focus-label{display:block;margin:5px 0 0}.timeline-compact .timeline-goals{display:block}.timeline-compact .timeline-goals p{margin-top:4px}.timeline-compact .timeline-actions{align-items:flex-start}.timeline-zoom-bar{gap:8px 12px}.timeline-meeting-details{margin-left:0}.timeline-evidence-dialog{padding:14px}.timeline-evidence-dialog header{align-items:flex-start}.timeline-evidence-dialog h2{font-size:1rem!important}}
 
 .zoom-video-icon{display:inline-block;width:19px;height:19px;flex:none;vertical-align:middle}
+.zoom-action-group{display:contents}
 .teacher-button:is(.zoom-join-action,.zoom-review-action){display:inline-flex;align-items:center;gap:9px}
 [data-class-theme] .timeline-zoom .teacher-button{background:var(--class-panel)!important;color:var(--class-text)!important;border-color:var(--class-line)!important}
 [data-class-theme] .timeline-zoom .teacher-button:hover{background:var(--class-companion-panel)!important;color:var(--class-companion-ink)!important}

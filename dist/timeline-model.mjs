@@ -7,7 +7,8 @@ export function timelineState(lesson,now=Date.now()){
  if(lesson.status==='cancelled')return {tone:'cancelled',label:'Cancelled',detail:''};
  if(finite(lesson.endsAt)&&lesson.endsAt<=now)return {tone:'past',label:'Past lesson',detail:lesson.report?'Feedback published':'Ready for feedback'};
  if(finite(lesson.startsAt)&&lesson.startsAt>now)return {tone:'upcoming',label:'Upcoming',detail:''};
- return {tone:'upcoming',label:'Not started',detail:finite(lesson.endsAt)&&lesson.endsAt>now?'Scheduled now':'Date or start to be confirmed'};
+ if(finite(lesson.startsAt)&&finite(lesson.endsAt)&&lesson.endsAt>now)return {tone:'live',label:'Scheduled now',detail:''};
+ return {tone:'upcoming',label:'Not started',detail:'Date or start to be confirmed'};
 }
 export function focusedTimeline(lessons,now=Date.now()){
  const items=lessons.map((lesson,index)=>({lesson,index})),active=items.filter(x=>['running','ending'].includes(x.lesson.session?.phase));

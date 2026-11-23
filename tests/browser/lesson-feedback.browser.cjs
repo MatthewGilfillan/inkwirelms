@@ -5,12 +5,12 @@ test('teacher timeline separates during-class assessment and after-class transcr
  const roster=[{id:'a',name:'Alice DEMO',connected:false,parents:[]},{id:'b',name:'Bob DEMO',connected:false,parents:[]}];
  const browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_CHROME_CHANNEL?{channel:process.env.PLAYWRIGHT_CHROME_CHANNEL}:{})});const page=await browser.newPage({viewport:{width:1280,height:1000}}),errors=[];await page.clock.install({time:now});page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));
  const assessment={attendance:'present',ratings:{attitude:5,prepared:4,effort:3,learning:4},quote:'Promises are different from proof.',parentComment:'Please bring the reading journal.'};
- const overview=(teacher=false,isDemo=false)=>({teacher,demo:isDemo,serverNow:now,className:'Animal Farm DEMO',learnerName:teacher?undefined:'Alice DEMO',course:{...course,lessons:course.lessons.map((l,i)=>({...l,id:'legacy-'+(i+1),number:i+1,homework:i===0&&published?published.homework:l.homework,startsAt:now-60*60000,endsAt:i===0?now-1:now+60000,report:i===0&&published?{summary:published.summary,assessment:teacher?null:assessment,...(teacher?{assessments:roster.map(s=>({learnerId:s.id,name:s.name,...published.students[s.id]}))}:{})}:null}))}});
+ const overview=(teacher=false,isDemo=false)=>({teacher,demo:isDemo,zoomEnabled:teacher,serverNow:now,className:'Animal Farm DEMO',learnerName:teacher?undefined:'Alice DEMO',course:{...course,lessons:course.lessons.map((l,i)=>({...l,id:'legacy-'+(i+1),number:i+1,homework:i===0&&published?published.homework:l.homework,startsAt:now-60*60000,endsAt:i===0?now-1:now+60000,zoom:{meetingId:'12345678901',joinURL:'https://zoom.us/j/12345678901'},report:i===0&&published?{summary:published.summary,assessment:teacher?null:assessment,...(teacher?{assessments:roster.map(s=>({learnerId:s.id,name:s.name,...published.students[s.id]}))}:{})}:null}))}});
  await page.route('**/api/**',async route=>{const p=new URL(route.request().url()).pathname;
   if(p==='/api/classes')return route.fulfill({json:{classes:[{id:cid,name:'Animal Farm DEMO',membership:'owner',overviewRevision:1,courseWeeks:2,courseFrequency:1,courseMinutes:120}]}});
   if(p.endsWith('/roster'))return route.fulfill({json:{students:roster.map(s=>({...s,demoParent:demo}))}});
   if(p.endsWith('/demo-parents')){demo=true;return route.fulfill({json:{created:true}});}
-  if(p.endsWith('/timeline'))return route.fulfill({json:overview(true)});
+  if(p.endsWith('/timeline'))return route.fulfill({json:{...overview(true),rosterIds:roster.map(student=>student.id)}});
   if(p.startsWith('/api/lesson-feedback/')&&p.endsWith('/overview'))return route.fulfill({json:overview(false,true)});
   if(p.endsWith('/overview'))return route.fulfill({json:{course,revision:1,serverNow:now}});
   if(p.startsWith('/api/zoom/'))return route.fulfill({status:404,json:{}});
@@ -29,6 +29,13 @@ test('teacher timeline separates during-class assessment and after-class transcr
      transcript={filename:body.filename,downloadURL:fileUrl+'/22222222-2222-4222-8222-222222222222/download'};
      return route.fulfill({json:{transcript}});
     }
+    if(body.action==='update-ratings'){
+     assert.equal(body.revision,revision);
+     assert.equal(body.learnerId,'a');
+     assert.deepEqual(body.ratings,{...published.students.a.ratings,attitude:3});
+     published.students.a.ratings=body.ratings;
+     return route.fulfill({json:{revision:++revision}});
+    }
     draft=body.draft;revision++;
     if(body.action==='publish'){posted++;assert.equal(body.draftNextQuiz,true);assert.equal(draft.assessments[0].ratings.attitude,5);assert.equal(draft.assessments[1].attendance,'absent');assert.match(Buffer.from(body.fileData.split(',')[1],'base64').toString(),/Fictional transcript/);published={summary:'**Lesson overview**\nThe class explored allegory. <img src=x onerror=alert(1)>',homework:'Read chapter two.',students:{a:assessment,b:{attendance:'absent',ratings:{},quote:null,parentComment:null}}};}
     if(body.action==='correct')published={...published,summary:body.summary,homework:body.homework,students:Object.fromEntries(draft.assessments.map(s=>[s.learnerId,{...published.students[s.learnerId],attendance:s.attendance,ratings:s.ratings}]))};
@@ -42,7 +49,16 @@ test('teacher timeline separates during-class assessment and after-class transcr
   const lesson=page.locator('.timeline-lesson').first();
   assert.deepEqual(await lesson.locator('.timeline-actions-main :is(button,a)').allTextContents().then(values=>values.map(s=>s.trim()).slice(-4)),
     ['Lesson feedback','Assess activity / standards','Transcript & summary','Reschedule / cancel']);
+  const currentLesson=page.locator('.timeline-lesson').nth(1);
+  assert.equal(await page.locator('[data-lesson-session]').count(),0);
+  assert.equal(await currentLesson.locator('[data-lesson-status]').innerText(),'Scheduled now');
+  const joinMeeting=currentLesson.getByRole('link',{name:'Join Meeting',exact:true});
+  assert.equal(await joinMeeting.getAttribute('href'),'https://zoom.us/j/12345678901');
+  assert.equal(await joinMeeting.locator('svg').count(),1);
   assert.equal(await page.locator('[data-timeline-feedback]').first().isEnabled(),true);assert.equal(await page.locator('[data-timeline-feedback]').nth(1).isEnabled(),true);assert.equal(await page.locator('[data-timeline-recap]').nth(1).isEnabled(),false);await page.clock.runFor(60020);assert.equal(await page.locator('[data-timeline-recap]').nth(1).isEnabled(),true);
+  assert.equal(await currentLesson.locator('[data-lesson-status]').innerText(),'Past lesson');
+  assert.equal(await joinMeeting.count(),0);
+  assert.equal(await currentLesson.getByRole('button',{name:'Recording & transcript',exact:true}).locator('svg').count(),2);
   await page.locator('[data-timeline-feedback]').first().click();await page.locator('[data-feedback-student]').first().waitFor();assert.equal(await page.locator('#lesson-feedback-title').count(),1);
   const a=page.locator('[data-feedback-student="a"]');for(const [label,score]of[['Attitude',5],['Prepared for class',4],['Effort / focus',3],['Learning outcomes',4]])await a.getByRole('radio',{name:`${label}: ${score} out of 5`,exact:true}).check();
   await page.locator('[data-feedback-student="b"] [data-attendance]').selectOption('absent');
@@ -57,6 +73,20 @@ test('teacher timeline separates during-class assessment and after-class transcr
   await page.setViewportSize({width:390,height:844});assert.equal(await page.locator('.lesson-feedback').evaluate(el=>el.scrollWidth<=el.clientWidth),true);await page.locator('.lesson-feedback').screenshot({path:'/tmp/inkwire-feedback-mobile.png'});
   await page.getByRole('button',{name:'Close lesson feedback',exact:true}).click();await page.locator('.timeline-assessments>summary').first().click();await page.locator('#class-panel-timeline [data-assessed-student="a"]').waitFor();assert.equal(await page.locator('#class-panel-timeline .timeline-assessment-table thead th').count(),5);assert.equal(await page.locator('[data-assessed-student="a"] .timeline-rating').count(),4);assert.match(await page.locator('[data-assessed-student="a"]').innerText(),/Alice DEMO/);assert.match(await page.locator('[data-assessed-student="b"]').innerText(),/Absent/);assert.equal(await page.locator('[data-assessed-student="b"] .timeline-rating').count(),0);assert.equal(await page.locator('[data-assessed-student="b"] .timeline-rating-empty').count(),4);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await page.locator('[data-timeline-feedback]').first().click();await page.locator('[data-feedback-student="a"]').getByRole('radio',{name:'Attitude: 2 out of 5',exact:true}).check();await page.getByText('Correct the published summary or homework',{exact:true}).click();await page.locator('#feedback-correct-summary').fill('**Lesson overview**\nThe class explored allegory and supported ideas with evidence.');await page.getByRole('button',{name:'Publish corrections',exact:true}).click();await page.getByText('Published to the connected student and parent dashboards.',{exact:true}).waitFor();await page.getByRole('button',{name:'Close lesson feedback',exact:true}).click();await page.locator('.timeline-assessments>summary').first().click();await page.locator('[data-assessed-student="a"] [aria-label="Attitude: 2 out of 5"]').waitFor();
+  await page.setViewportSize({width:1280,height:1000});
+  const editRatings=lesson.getByRole('button',{name:'Edit ratings for Alice DEMO',exact:true});
+  assert.equal(await lesson.getByRole('button',{name:'Edit ratings for Bob DEMO'}).count(),0);
+  await editRatings.click();
+  const ratingsEditor=page.getByRole('dialog',{name:'Edit lesson ratings'});
+  const attitude=ratingsEditor.getByLabel('Attitude',{exact:true});
+  await attitude.waitFor();
+  assert.equal(await attitude.inputValue(),'2');
+  await attitude.selectOption('3');
+  await ratingsEditor.getByRole('button',{name:'Update published ratings'}).click();
+  await ratingsEditor.waitFor({state:'detached'});
+  await lesson.locator('[data-assessed-student="a"] [aria-label="Attitude: 3 out of 5"]').waitFor();
+  assert.equal(await editRatings.evaluate(el=>document.activeElement===el),true);
+  await page.setViewportSize({width:390,height:844});
   await page.locator('#class-panel-timeline').screenshot({path:'/tmp/inkwire-teacher-timeline-mobile.png'});await page.setViewportSize({width:1280,height:1000});await page.locator('.timeline-assessments').first().scrollIntoViewIfNeeded();await page.screenshot({path:'/tmp/inkwire-teacher-assessments.png'});await page.setViewportSize({width:390,height:844});await page.getByRole('tab',{name:'Students',exact:true}).click();await page.getByRole('button',{name:'Set up demo parent profiles',exact:true}).click();await page.locator('.student-row-actions>summary').first().click();await page.getByRole('button',{name:'Open demo parent dashboard',exact:true}).first().click();
   await page.locator('dialog.member-course[open]').waitFor({state:'visible'});await page.waitForFunction(()=>document.querySelector('dialog.member-course [data-timeline-kind]')?.textContent==='DEMO PARENT DASHBOARD · TEACHER ONLY');await page.locator('dialog.member-course [data-learning-picker]').selectOption('0');assert.equal(await page.locator('dialog.member-course .feedback-metric').count(),4);assert.match(await page.locator('dialog.member-course').innerText(),/Please bring the reading journal/);assert.equal(await page.locator('dialog.member-course').evaluate(el=>el.scrollWidth<=el.clientWidth),true);await page.locator('dialog.member-course').screenshot({path:'/tmp/inkwire-demo-parent-mobile.png'});
   await page.setViewportSize({width:1280,height:1000});await page.locator('dialog.member-course .feedback-infographic').scrollIntoViewIfNeeded();await page.locator('dialog.member-course').screenshot({path:'/tmp/inkwire-demo-parent.png'});assert.deepEqual(errors,[]);

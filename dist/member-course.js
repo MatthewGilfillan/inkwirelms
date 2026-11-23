@@ -1,13 +1,14 @@
 import {LIVE_TEACHING} from './product.mjs';
 import {applyClassPalette} from './class-palettes.mjs';
-import {timelineState,focusedTimeline} from './timeline-model.mjs';
+import {timelineState,focusedTimeline} from './timeline-model.mjs?v=20261123-zoom-join';
 import {lessonSessionControls} from './lesson-session.js';
 import {teacherLessonHTML,boardEvidenceHTML,openEvidencePreview} from './timeline-view.js?v=20261123-lesson-goals';
-import {mountZoomMeeting,openWeeklyZoom} from './zoom-meetings.js?v=20261123-class-transcripts';
+import {mountZoomMeeting,openWeeklyZoom} from './zoom-meetings.js?v=20261123-zoom-join';
 import {renderPublishedGrades} from './gradebook.js?v=20261110-gradebook';
 import {createAssignments} from './assignments-workspace.js?v=20261123-class-transcripts';
 import {createLessonQuiz} from './lesson-quiz.js?v=20261123-question-types';
-import {quizScoreHTML,teacherStudentHTML} from './quiz-results.js?v=20261119-feedback-table';
+import {quizScoreHTML,teacherStudentHTML} from './quiz-results.js?v=20261123-edit-ratings';
+import {editLessonRatings} from './lesson-rating-editor.js?v=20261123-edit-ratings';
 import {api,escape} from './workspace-shared.js';
 import {renderLessonReport} from './lesson-feedback-view.js?v=20261103-skin';
 import {renderSummary} from './summary-format.mjs';
@@ -22,7 +23,7 @@ export function createMemberCourse({teacher=false,parent=false,root=null,onEditL
   dialog.classList.toggle('teacher-timeline-embedded',embeddedTeacher);
   dialog.innerHTML=`<button type="button" class="teacher-close" aria-label="Close course timeline">×</button><p class="teacher-eyebrow" data-timeline-kind ${embeddedTeacher?'hidden':''}></p><h2 id="${titleId}" ${embeddedTeacher?'hidden':''}>Course timeline</h2><p data-timeline-person ${embeddedTeacher?'hidden':''}></p><p data-timeline-status role="status"></p><div class="timeline-header-controls"><button type="button" class="text-button ${embeddedTeacher?'timeline-icon-control':''}" data-timeline-refresh aria-label="Refresh timeline" title="Refresh timeline">${embeddedTeacher?refreshIcon:'Refresh timeline'}</button><details class="timeline-header-settings" hidden><summary class="timeline-icon-control" aria-label="Timeline settings" title="Timeline settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></summary><div><button type="button" data-timeline-weekly-zoom>Weekly Zoom settings</button></div></details></div><div data-timeline-body></div>`;
   (root || document.body).append(dialog); if(root) dialog.querySelector('.teacher-close').hidden=true;const $=s=>dialog.querySelector(s),feedback=teacher?createLessonFeedback():null,quizPlayer=createLessonQuiz();
-  let route='',classId='',learner='',trigger,epoch=0,data,timer,loadedAt=0,selectedLesson=null;
+  let route='',classId='',learner='',trigger,epoch=0,data,timer,loadedAt=0,selectedLesson=null,refreshZoomActions=[];
   const assignmentWorkspace=!teacher?createAssignments({root:document.createElement('div'),parent}):null;
   const isOpen=()=>root ? Boolean(classId) && !root.hidden : dialog.open;
   function applyTimelineFocus(){
@@ -33,7 +34,7 @@ export function createMemberCourse({teacher=false,parent=false,root=null,onEditL
       article.dataset.lessonId=lesson.id;article.dataset.timelineTone=state.tone;
       article.querySelector('[data-lesson-status]').textContent=state.label;
       article.querySelector('[data-lesson-readiness]').textContent=state.detail;
-      article.querySelector('[data-lesson-focus-label]').textContent=index===focus.previousIndex?(lesson.session?.phase==='ended'?'Last taught lesson':'Most recent past lesson'):index===focus.nextIndex?'Next upcoming lesson':['running','ending'].includes(lesson.session?.phase)?'Current lesson':'';
+      article.querySelector('[data-lesson-focus-label]').textContent=index===focus.previousIndex?(lesson.session?.phase==='ended'?'Last taught lesson':'Most recent past lesson'):state.tone==='live'?'':index===focus.nextIndex?'Next upcoming lesson':'';
     });
   }
   function scrollingParent(element){
@@ -64,16 +65,18 @@ export function createMemberCourse({teacher=false,parent=false,root=null,onEditL
     const scroller=scrollingParent(target),top=initial?topInset(scroller):previous.top;
     scroller.scrollBy({top:target.getBoundingClientRect().top-top,behavior:'instant'});
   }
-  function clear(){if(!root && dialog.open)dialog.close();epoch++;clearTimeout(timer);data=null;classId='';$('[data-timeline-body]').replaceChildren();selectedLesson=null;}
+  function clear(){if(!root && dialog.open)dialog.close();epoch++;clearTimeout(timer);data=null;classId='';$('[data-timeline-body]').replaceChildren();selectedLesson=null;refreshZoomActions=[];}
   $('.teacher-close').onclick=()=>dialog.close();dialog.addEventListener('close',()=>{epoch++;clearTimeout(timer);$('[data-timeline-body]').replaceChildren();trigger?.focus();});
   function updateButtons(){
-    clearTimeout(timer);if(!data || !isOpen() || !data.teacher)return;
+    clearTimeout(timer);if(!data?.course || !isOpen() || !data.teacher)return;
+    const now=data.serverNow+performance.now()-loadedAt;
+    applyTimelineFocus();
+    for(const refresh of refreshZoomActions)refresh(now);
     let next=Infinity;
     for(const button of dialog.querySelectorAll('[data-timeline-feedback],[data-timeline-recap]')){
-      const recap=button.hasAttribute('data-timeline-recap'),lesson=data.course.lessons.find(l=>l.id===(button.dataset.timelineFeedback||button.dataset.timelineRecap)),availableAt=recap?lesson.endsAt:(lesson.startsAt??lesson.endsAt),left=availableAt===null?Infinity:availableAt-(data.serverNow+performance.now()-loadedAt);
+      const recap=button.hasAttribute('data-timeline-recap'),lesson=data.course.lessons.find(l=>l.id===(button.dataset.timelineFeedback||button.dataset.timelineRecap)),availableAt=recap?lesson.endsAt:(lesson.startsAt??lesson.endsAt),left=availableAt===null?Infinity:availableAt-now;
       button.disabled=lesson.session?(recap?lesson.session.phase!=='ended':false):left>0;button.title=lesson.status==='cancelled'?'Cancelled lessons do not accept feedback.':lesson.endsAt===null?'Set a date and time in Edit course overview.':left>0?(recap?'Transcript summaries open after class.':'Available from the start of class.'):(recap?'Open transcript and summary':'Open lesson feedback');
       if(left>0)next=Math.min(next,left);
-      if(recap)continue;const badge=button.closest('.timeline-lesson').querySelector('[data-lesson-status]');badge.textContent=timelineState(lesson,data.serverNow+performance.now()-loadedAt).label;
     }
     if(Number.isFinite(next))timer=setTimeout(updateButtons,Math.min(next+10,2147483647));
   }
@@ -92,6 +95,7 @@ export function createMemberCourse({teacher=false,parent=false,root=null,onEditL
       $('[data-timeline-person]').textContent=data.learnerName || data.className;
       if(!data.course){$('[data-timeline-body]').textContent='The teacher has not saved a course outline yet.';if(!data.teacher&&!data.demo){const grades=document.createElement('section');$('[data-timeline-body]').prepend(grades);renderPublishedGrades(grades,classId,{learnerId:learner,parent});}status('');return;}
       const course=data.course;
+      refreshZoomActions=[];
       const inherited=root?.closest('[data-class-theme]');applyClassPalette(inherited||dialog,course.classPalette,classId);
       if(data.teacher)$('[data-timeline-body]').innerHTML=`${!compact&&course.description?`<p class="timeline-description">${escape(course.description)}</p>`:''}<div class="lesson-timeline">${course.lessons.map(lesson=>teacherLessonHTML(lesson,course,{classId,editable:!!onEditLesson})).join('')}</div>`;
       if(!data.teacher){
@@ -100,16 +104,20 @@ export function createMemberCourse({teacher=false,parent=false,root=null,onEditL
         if(selectedLesson!==null)selectLesson(selectedLesson);
       }
       if(data.teacher){
-        for(const lesson of course.lessons){const content=$(`[data-lesson-quiz-summary="${lesson.id}"]`).closest('.timeline-content');lessonSessionControls({root:content.querySelector('.timeline-actions-main'),classId,lesson,onChanged:load,onError:status});}
-        applyTimelineFocus();
+        for(const lesson of course.lessons){
+          if(!LIVE_TEACHING && !['running','ending'].includes(lesson.session?.phase))continue;
+          const content=$(`[data-lesson-quiz-summary="${lesson.id}"]`).closest('.timeline-content');
+          lessonSessionControls({root:content.querySelector('.timeline-actions-main'),classId,lesson,onChanged:load,onError:status});
+        }
       }
-      if(data.zoomEnabled)for(const lesson of course.lessons){const area=$(`[data-lesson-quiz-summary="${lesson.id}"]`),host=document.createElement('section');if(data.teacher)area.closest('.timeline-content').querySelector('[data-timeline-meeting]').append(host);else area.closest('.learning-lesson').querySelector('.learning-live .learning-activity-content').append(host);mountZoomMeeting({root:host,classId,lesson,teacher:data.teacher,compact:data.teacher,onChanged:load,onError:status});}
+      if(data.zoomEnabled)for(const lesson of course.lessons){const area=$(`[data-lesson-quiz-summary="${lesson.id}"]`),host=document.createElement('section');if(data.teacher)area.closest('.timeline-content').querySelector('[data-timeline-meeting]').append(host);else area.closest('.learning-lesson').querySelector('.learning-live .learning-activity-content').append(host);const refresh=mountZoomMeeting({root:host,classId,lesson,teacher:data.teacher,compact:data.teacher,onChanged:load,onError:status});if(data.teacher)refreshZoomActions.push(refresh);}
+      const rosterIds=new Set(data.rosterIds);
       for(const lesson of course.lessons){
         const reportRoot=$(`[data-timeline-lesson="${lesson.id}"]`);
         if(data.teacher){
           const students=new Set([...(lesson.quiz?.results||[]),...(lesson.report?.assessments||[])].map(s=>s.learnerId));
           reportRoot.innerHTML=`${lesson.report?.summary?'<details class="timeline-details"><summary>Class Summary</summary><div data-teacher-recap></div></details>':''}
-            <details class="timeline-details timeline-assessments"><summary>Student assessments${students.size?` <span class="timeline-count">${students.size}</span>`:''}</summary><div>${teacherStudentHTML(lesson)}</div></details>`;
+            <details class="timeline-details timeline-assessments"><summary>Student assessments${students.size?` <span class="timeline-count">${students.size}</span>`:''}</summary><div>${teacherStudentHTML(lesson,rosterIds)}</div></details>`;
           if(lesson.report?.summary)renderSummary(reportRoot.querySelector('[data-teacher-recap]'),lesson.report.summary);
         }else if(lesson.report)renderLessonReport(reportRoot,lesson.report,lesson.homework,lesson.report.assessment,{parent:parent||data.demo,includeHomework:false});
       }
@@ -169,6 +177,10 @@ export function createMemberCourse({teacher=false,parent=false,root=null,onEditL
   dialog.addEventListener('click',event=>{const settings=$('.timeline-header-settings');if(settings.open&&!settings.contains(event.target))settings.open=false;});
   dialog.addEventListener('keydown',event=>{const settings=$('.timeline-header-settings');if(event.key==='Escape'&&settings.open){event.preventDefault();event.stopPropagation();settings.open=false;settings.querySelector('summary').focus({preventScroll:true});}});
   dialog.addEventListener('click',event=>{const button=event.target.closest('[data-timeline-feedback],[data-timeline-recap]');if(button && !button.disabled)feedback.open(classId,button.dataset.timelineFeedback||button.dataset.timelineRecap,button,{tab:button.hasAttribute('data-timeline-recap')?'transcript':'assessment'});});
+  dialog.addEventListener('click',event=>{
+    const button=event.target.closest('[data-edit-lesson-ratings]');
+    if(button)editLessonRatings({classId,lessonId:button.closest('[data-timeline-lesson]').dataset.timelineLesson,learnerId:button.dataset.editLessonRatings,button});
+  });
   dialog.addEventListener('click',event=>{const button=event.target.closest('[data-timeline-edit]');if(button)onEditLesson?.(classId,button,Number(button.dataset.timelineEdit));});
   dialog.addEventListener('click',event=>{
     const button=event.target.closest('[data-timeline-goal]');
@@ -193,7 +205,12 @@ export function createMemberCourse({teacher=false,parent=false,root=null,onEditL
     if(!teacher || event.detail.classId!==classId)return;
     const restoreFocus=isOpen() && dialog.contains(document.activeElement);
     await load();
-    if(restoreFocus && isOpen())$(`[data-timeline-feedback="${event.detail.lessonId}"]`)?.focus({preventScroll:true});
+    if(restoreFocus && isOpen()){
+      const {lessonId,learnerId}=event.detail;
+      const editor=learnerId?$(`[data-timeline-lesson="${CSS.escape(lessonId)}"] [data-edit-lesson-ratings="${CSS.escape(learnerId)}"]`):null;
+      if(editor)editor.closest('details').open=true;
+      (editor||$(`[data-timeline-feedback="${CSS.escape(lessonId)}"]`))?.focus({preventScroll:true});
+    }
   });
   return {async open(id,learnerId,button,{demo=false}={}){
     trigger=button;if(classId!==id || learner!==(learnerId || '')){selectedLesson=null;$('[data-timeline-body]').replaceChildren();}classId=id;learner=learnerId || '';const query=new URLSearchParams();if(learnerId)query.set('learnerId',learnerId);if(demo)query.set('demo','1');

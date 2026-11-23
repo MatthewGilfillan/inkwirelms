@@ -59,6 +59,38 @@ test('an uploaded transcript fills blank goals with supported objectives while s
  }finally{Date.now=clock;global.fetch=fetch;f.db.close();}
 });
 
+test('editing one published rating preserves private drafts and the rest of the lesson report',async()=>{
+ const f=await fixture(),clock=Date.now,fetch=global.fetch;
+ Date.now=()=>end;
+ let calls=0;global.fetch=async()=>{calls++;return provider();};
+ const route='lessons/legacy-1';
+ try{
+  const initial=await(await f.request(route,f.body())).json();
+  const draft=f.body('save',initial.revision);
+  draft.draft.assessments[0].ratings.learning=2;
+  const savedDraft=await(await f.request(route,draft)).json();
+  const update={action:'update-ratings',learnerId:'a',revision:savedDraft.revision,courseRevision:1,ratings:{...initial.published.students.a.ratings,attitude:3}};
+  assert.equal((await f.request(route,update,teachers.other)).status,404);
+  assert.equal((await f.request(route,update,teachers.parent)).status,403);
+  assert.equal((await f.request(route,{...update,learnerId:'b'})).status,404);
+  assert.equal((await f.request(route,{...update,revision:initial.revision})).status,409);
+  assert.equal((await f.request(route,{...update,ratings:{...update.ratings,attitude:6}})).status,400);
+  assert.equal((await f.request(route,update)).status,200);
+  const amended=await(await f.request(route)).json();
+  assert.deepEqual(amended.published.students.a,{...initial.published.students.a,ratings:update.ratings});
+  assert.deepEqual(amended.published.students.b,initial.published.students.b);
+  assert.equal(amended.published.summary,initial.published.summary);
+  assert.equal(amended.published.homework,initial.published.homework);
+  assert.equal(amended.draft.assessments[0].ratings.attitude,3);
+  assert.equal(amended.draft.assessments[0].ratings.learning,2);
+  assert.deepEqual(amended.draft.assessments[1],savedDraft.draft.assessments[1]);
+  const parent=await(await f.request('overview?learnerId=a',undefined,teachers.parent)).json();
+  assert.equal(parent.course.lessons[0].report.assessment.ratings.attitude,3);
+  assert.equal(parent.rosterIds,undefined);
+  assert.equal(calls,1);
+ }finally{Date.now=clock;global.fetch=fetch;f.db.close();}
+});
+
 test('Beijing end time is enforced on server at the exact boundary, with auth, origin and complete ratings',async()=>{
  const f=await fixture(),clock=Date.now,fetch=global.fetch;let calls=0;global.fetch=async()=>{calls++;return provider();};
  try{

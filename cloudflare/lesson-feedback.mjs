@@ -7,7 +7,7 @@ import {educadeSkillEvidence} from './educade-demo.mjs';
 import {nextQuizLesson,quizContext,saveQuizDraft} from './quiz-assistant.mjs';
 import {quizTimeline} from './lesson-quizzes.mjs';
 import {lessonTiming,billingSchedule} from '../dist/schedule-model.mjs';
-import { lessonKey, lessonEnd, lessonStart, validateAssessment } from '../dist/lesson-feedback-model.mjs';
+import { lessonKey, lessonEnd, lessonStart, ratingFields, validateAssessment } from '../dist/lesson-feedback-model.mjs';
 import { formatSummaryText } from '../dist/summary-format.mjs';
 import { planningAvailable, reserveRequest } from './planning-assistant.mjs';
 import { validateTranscript } from './transcript-summary.mjs';
@@ -41,7 +41,7 @@ async function familyOverview(request,env,user,classId,{json,fail},teacherTimeli
   const quizDrafts=teacherTimeline?(await env.DB.prepare('SELECT lesson_id FROM quiz_drafts WHERE class_id=?').bind(classId).all()).results:[];
   const quizzes=await quizTimeline(env,classId,teacherTimeline?{roster}:{learnerId:linked.id});
   const demoEvidence=teacherTimeline?await educadeSkillEvidence(env,classId,roster):null;
-  return json({...demoEvidence,zoomEnabled:zoomEnabled(env),demo,teacher:teacherTimeline,canTakeQuiz:user.requestedRole==='student',serverNow:Date.now(),className:linked.className,learnerName:linked.name,course:{...(teacherTimeline?{assessment:course.assessment,enduringUnderstandings:course.enduringUnderstandings}:{}),classPalette:course.classPalette||null,title:course.title,description:course.description,timeZone:course.timeZone,startTime:course.startTime,lessonMinutes:course.lessonMinutes,
+  return json({...demoEvidence,...(teacherTimeline?{rosterIds:roster.map(student=>student.id)}:{}),zoomEnabled:zoomEnabled(env),demo,teacher:teacherTimeline,canTakeQuiz:user.requestedRole==='student',serverNow:Date.now(),className:linked.className,learnerName:linked.name,course:{...(teacherTimeline?{assessment:course.assessment,enduringUnderstandings:course.enduringUnderstandings}:{}),classPalette:course.classPalette||null,title:course.title,description:course.description,timeZone:course.timeZone,startTime:course.startTime,lessonMinutes:course.lessonMinutes,
     lessons:course.lessons.map((lesson,i)=>{
       const report=reports.get(lessonKey(lesson,i)), own=report?.students[linked.id];
       const plannedGoal=lesson.goal?.trim();
@@ -90,6 +90,31 @@ export async function handleLessonFeedback(request,env,user,helpers) {
   let input,draft,file;
   try {
     input=await readJSON(request,770000);
+    if(input.action==='update-ratings'){
+      const {learnerId}=input, student=roster.find(student=>student.id===learnerId);
+      const assessment=state.published?.students?.[learnerId];
+      if(!student || assessment?.attendance!=='present')return fail('This student has no editable ratings for this lesson.',404,'NOT_FOUND');
+      if(input.courseRevision!==classroom.revision || input.revision!==state.revision || state.busy)return fail('The lesson feedback changed. Close and reopen Edit ratings.',409,'CONFLICT');
+      const fields=Object.keys(ratingFields);
+      if(!input.ratings || !fields.every(field=>Object.hasOwn(input.ratings,field)))throw Error('Choose a rating or Not assessed for each category.');
+      const {ratings}=validateAssessment({teacherSpeaker:'',assessments:[{learnerId,attendance:'present',speaker:'',parentNote:'',ratings:input.ratings}]},[student]).assessments[0];
+      const editedDraft=state.draft?.assessments.find(item=>item.learnerId===learnerId);
+      if(editedDraft?.attendance==='present'){
+        // Keep private changes to a rating when the draft already differs from the published assessment.
+        for(const field of fields)if((editedDraft.ratings[field]??null)===(assessment.ratings?.[field]??null))editedDraft.ratings[field]=ratings[field];
+      }
+      state.published.students[learnerId]={...assessment,ratings};
+      const now=Date.now();
+      state.published.assessmentPublishedAt=now;
+      const saved=await env.DB.prepare(`UPDATE lesson_feedback SET revision=revision+1,draft=?,published=?,updated_by=?,updated_at=?
+        WHERE class_id=? AND lesson_id=? AND revision=? AND job_until<=?
+        AND EXISTS (SELECT 1 FROM course_overviews WHERE class_id=? AND revision=?)
+        AND EXISTS (SELECT 1 FROM class_students WHERE class_id=? AND learner_id=?)
+        AND EXISTS (SELECT 1 FROM classes c WHERE c.id=? AND c.deleted_at IS NULL AND (c.owner_id=? OR EXISTS (SELECT 1 FROM class_teachers t WHERE t.class_id=c.id AND t.user_id=?)))
+        RETURNING revision`)
+        .bind(JSON.stringify(state.draft),JSON.stringify(state.published),user.id,now,classId,lessonId,state.revision,now,classId,classroom.revision,classId,learnerId,classId,user.id,user.id).first();
+      return saved?json({revision:saved.revision}):fail('The lesson feedback changed. Close and reopen Edit ratings.',409,'CONFLICT');
+    }
     if(input.action==='save-transcript'){
       if(input.courseRevision!==classroom.revision)return fail('The course changed. Reopen the lesson.',409);
       if(!await limitClassAction(env,user.id,'class-transcript',60))return fail('Too many file changes. Try again in 15 minutes.',429);
