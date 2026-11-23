@@ -1,6 +1,7 @@
 import {escape} from './workspace-shared.js';
 
-export function teacherLessonHTML(lesson,course,{editable=false}={}){
+export function teacherLessonHTML(lesson,course,{classId,editable=false}={}){
+  const standardsURL='/teacher?'+new URLSearchParams({view:'assessment',assessment:'gradebook',class:classId,activitySource:'lesson:'+lesson.id});
   return `<article class="timeline-lesson ${lesson.status==='cancelled'?'is-cancelled':''}">
     <span class="timeline-number" aria-hidden="true">${lesson.number}</span>
     <div class="timeline-content timeline-compact">
@@ -11,12 +12,20 @@ export function teacherLessonHTML(lesson,course,{editable=false}={}){
       <div class="timeline-metadata"><p class="timeline-date">${escape(lesson.date||'Date to be set')} · <span title="Time zone: ${escape(course.timeZone||'Class time zone')}">${escape(lesson.startTime||course.startTime)}</span> · ${lesson.lessonMinutes??course.lessonMinutes} min${lesson.section?' · '+escape(lesson.section):''}</p>${lesson.billing?`<span class="lesson-billing">${escape(lesson.billing)}</span>`:''}</div>
       ${lesson.rescheduledFrom?`<p class="planner-hint">Rescheduled from ${escape(lesson.rescheduledFrom.date)} · ${escape(lesson.rescheduledFrom.startTime)}</p>`:''}
       <section class="timeline-goals"><h4>Learning goals</h4><p>${escape(lesson.goal||'Add learning goals in the course overview.')}</p></section>
-      <div class="timeline-actions"><div class="timeline-actions-main"><button type="button" class="teacher-button secondary" data-timeline-feedback="${escape(lesson.id)}" disabled>Assess students</button></div><details class="timeline-tools"><summary>Lesson tools</summary><div class="timeline-actions-planning"><button type="button" class="teacher-button secondary" data-timeline-recap="${escape(lesson.id)}" disabled>Transcript &amp; recap</button>${editable?`<button type="button" class="teacher-button secondary timeline-edit" data-timeline-edit="${lesson.number-1}">Reschedule / cancel</button>`:''}</div></details></div>
+      <div class="timeline-actions"><div class="timeline-actions-main">
+        <button type="button" class="teacher-button secondary" data-timeline-feedback="${escape(lesson.id)}" disabled>Lesson feedback</button>
+        <a class="teacher-button secondary timeline-quiz-action" href="${escape(standardsURL)}">Assess activity / standards</a>
+        <button type="button" class="teacher-button secondary" data-timeline-recap="${escape(lesson.id)}" disabled>Transcript &amp; summary</button>
+        ${editable?`<button type="button" class="teacher-button secondary timeline-edit" data-timeline-edit="${lesson.number-1}">Reschedule / cancel</button>`:''}
+      </div></div>
       <div data-timeline-meeting></div>
       <div class="timeline-activity-grid">
         <section class="timeline-quiz" data-lesson-quiz-summary="${escape(lesson.id)}"></section>
-        <section class="timeline-linked-assignments" data-timeline-assignments hidden></section>
-        <section class="timeline-reading"><h4>Reading &amp; homework</h4>${lesson.reading?`<p><span class="timeline-item-label">Reading</span>${escape(lesson.reading)}</p>`:''}<p>${lesson.reading?'<span class="timeline-item-label">Homework</span>':''}${escape(lesson.homework||'No homework assigned.')}</p></section>
+        <section class="timeline-reading"><h4>Reading &amp; homework</h4>
+          ${lesson.reading?`<p><span class="timeline-item-label">Reading</span>${escape(lesson.reading)}</p>`:''}
+          ${lesson.homework?`<p>${lesson.reading?'<span class="timeline-item-label">Homework</span>':''}${escape(lesson.homework)}</p>`:''}
+          <div class="timeline-linked-assignments" data-timeline-assignments></div>
+        </section>
       </div>
       <div data-timeline-evidence></div>
       <div class="timeline-review-details" data-timeline-lesson="${escape(lesson.id)}"></div>

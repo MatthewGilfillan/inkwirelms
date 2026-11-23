@@ -16,6 +16,7 @@ const paths = {
   calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M7 2v5m10-5v5M3 10h18M7 14h2m4 0h2m-8 4h2m4 0h2"/>',
   grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   people: '<circle cx="9" cy="7" r="3"/><path d="M3 20v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v2m1-16a3 3 0 0 1 0 6m2 4a5 5 0 0 1 3 4v2"/>',
+  'folder-plus': '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M12 11v6m-3-3h6"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
 };
 export function courseIcon(name) {
@@ -38,7 +39,7 @@ export function courseOverviewHTML(course,{draft=false}={}) {
       <ul class="overview-activities">
       <li class="overview-activity">${courseIcon('quiz')}<div><button type="button" class="overview-activity-link" data-overview-quiz="${escape(id)}" ${draft?'disabled':''}>Pre-lesson quiz</button><span class="overview-item-meta" data-overview-quiz-status="${escape(id)}">View / set up quiz</span></div></li>
       <li class="overview-activity">${courseIcon('video')}<div><span>Lesson ${i+1} · Live class</span><span class="overview-item-meta">${escape(date)}${timing.startTime?' · '+escape(timing.startTime):''} · ${timing.lessonMinutes} min</span>${lesson.rescheduledFrom?`<p class="overview-rescheduled">Rescheduled from ${escape(lesson.rescheduledFrom.date)} · ${escape(lesson.rescheduledFrom.startTime)}</p>`:''}${billing.get(id)?.label?`<p class="overview-billing">${escape(billing.get(id).label)}</p>`:''}</div></li>
-      <li class="overview-activity overview-feedback">${courseIcon('chart')}<div><button type="button" class="overview-activity-link" data-feedback-open="${escape(id)}" disabled>Assess students</button><span class="overview-item-meta" data-feedback-unlock></span><button type="button" class="overview-activity-link" data-feedback-open="${escape(id)}" data-feedback-mode="transcript" disabled>Transcript &amp; recap</button><span class="overview-item-meta" data-feedback-unlock></span></div></li>
+      <li class="overview-activity overview-feedback">${courseIcon('chart')}<div><button type="button" class="overview-activity-link" data-feedback-open="${escape(id)}" disabled>Lesson feedback</button><span class="overview-item-meta" data-feedback-unlock></span><button type="button" class="overview-activity-link" data-feedback-open="${escape(id)}" data-feedback-mode="transcript" disabled>Transcript &amp; summary</button><span class="overview-item-meta" data-feedback-unlock></span></div></li>
       ${activity('book','Reading before class',lesson.reading)}
       ${activity('checklist','Lesson activities',lesson.activities)}
       ${activity('pencil','Homework & writing',lesson.homework)}

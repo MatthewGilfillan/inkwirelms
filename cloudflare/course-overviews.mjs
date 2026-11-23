@@ -23,6 +23,8 @@ export async function handleCourseOverview(request, env, user, classId, { json, 
   const ids = new Set(course.lessons.map(lessonKey));
   const quizzes=(await env.DB.prepare('SELECT lesson_id FROM lesson_quizzes WHERE class_id=?').bind(classId).all()).results;
   if ([...reports,...quizzes].some(row => !ids.has(row.lesson_id))) return fail('Lessons with saved feedback or quizzes cannot be removed or replaced. Edit those lessons in place, or copy the plan into a new class.', 409, 'LESSON_HAS_FEEDBACK');
+  const transcripts=(await env.DB.prepare('SELECT transcript_lesson_id FROM class_files WHERE class_id=? AND transcript_lesson_id IS NOT NULL').bind(classId).all()).results;
+  if(transcripts.some(row=>!ids.has(row.transcript_lesson_id)))return fail('Keep lessons with saved transcripts in the course. Manage those files under Class transcripts.',409,'LESSON_HAS_TRANSCRIPT');
   const previous = await read(), priorCourse = previous ? JSON.parse(previous.content) : null;
   for(const [i,lesson] of (priorCourse?.lessons||[]).entries())if(!ids.has(lessonKey(lesson,i))&&(await readLessonSession(env,classId,lessonKey(lesson,i)))?.value)return fail('A lesson that has started cannot be removed or replaced. Keep it in the plan and create a new lesson instead.',409,'LESSON_HAS_SESSION');
   if(zoomEnabled(env)){const linked=(await env.DB.prepare('SELECT lesson_id FROM zoom_lessons WHERE class_id=?').bind(classId).all()).results;if(linked.some(row=>!ids.has(row.lesson_id)))return fail('Remove the Zoom meeting link before removing or replacing its lesson.',409,'LESSON_HAS_ZOOM');}
@@ -36,12 +38,13 @@ export async function handleCourseOverview(request, env, user, classId, { json, 
     ? await env.DB.prepare(`INSERT INTO course_overviews(class_id, revision, content, updated_by, updated_at) VALUES (?,1,?,?,?) ON CONFLICT(class_id) DO NOTHING RETURNING revision`).bind(classId, content, user.id, now).first()
     : await env.DB.prepare(`UPDATE course_overviews SET content = ?, revision = revision + 1, updated_by = ?, updated_at = ? WHERE class_id = ? AND revision = ? AND NOT EXISTS (SELECT 1 FROM lesson_feedback f WHERE f.class_id=? AND f.lesson_id NOT IN (SELECT COALESCE(json_extract(value,'$.id'),'legacy-'||(key+1)) FROM json_each(?,'$.lessons')))
       AND NOT EXISTS (SELECT 1 FROM lesson_quizzes q WHERE q.class_id=? AND q.lesson_id NOT IN (SELECT COALESCE(json_extract(value,'$.id'),'legacy-'||(key+1)) FROM json_each(?,'$.lessons')))
+      AND NOT EXISTS (SELECT 1 FROM class_files f WHERE f.class_id=course_overviews.class_id AND f.transcript_lesson_id IS NOT NULL AND f.transcript_lesson_id NOT IN (SELECT COALESCE(json_extract(value,'$.id'),'legacy-'||(key+1)) FROM json_each(?,'$.lessons')))
       AND NOT EXISTS (SELECT 1 FROM lesson_feedback f, json_each(?,'$.lessons') n, json_each(course_overviews.content,'$.lessons') old
         WHERE f.class_id=course_overviews.class_id AND f.published IS NOT NULL
         AND f.lesson_id=COALESCE(json_extract(n.value,'$.id'),'legacy-'||(n.key+1)) AND f.lesson_id=COALESCE(json_extract(old.value,'$.id'),'legacy-'||(old.key+1))
         AND (json_extract(n.value,'$.status')='cancelled' OR json_extract(n.value,'$.date')!=json_extract(old.value,'$.date')
           OR COALESCE(json_extract(n.value,'$.startTime'),json_extract(?,'$.startTime'))!=COALESCE(json_extract(old.value,'$.startTime'),json_extract(course_overviews.content,'$.startTime'))
-          OR COALESCE(json_extract(n.value,'$.lessonMinutes'),json_extract(?,'$.lessonMinutes'))!=COALESCE(json_extract(old.value,'$.lessonMinutes'),json_extract(course_overviews.content,'$.lessonMinutes')))) RETURNING revision`).bind(content, user.id, now, classId, input.revision, classId, content, classId, content, content, content, content).first();
+          OR COALESCE(json_extract(n.value,'$.lessonMinutes'),json_extract(?,'$.lessonMinutes'))!=COALESCE(json_extract(old.value,'$.lessonMinutes'),json_extract(course_overviews.content,'$.lessonMinutes')))) RETURNING revision`).bind(content, user.id, now, classId, input.revision, classId, content, classId, content, content, content, content, content).first();
   if (!saved) {
     const latest = await read();
     // Retrying the same saved content is safe, including after a lost response.

@@ -12,7 +12,7 @@ export function validateTranscript(input) {
   try { bytes = Uint8Array.from(atob(match[1]), c => c.charCodeAt(0)); new TextDecoder('utf-8', {fatal:true}).decode(bytes); }
   catch { throw Error('Use a UTF-8 text transcript.'); }
   if (bytes.length < 30 || bytes.length > 524288) throw Error('Choose a transcript between 30 bytes and 512 KiB.');
-  return { filename: input.filename, fileData: 'data:text/plain;base64,' + match[1], bytes: bytes.length };
+  return { filename: input.filename, fileData: 'data:text/plain;base64,' + match[1], bytes: bytes.length, content: bytes };
 }
 
 export async function handleTranscriptSummary(request, env, user, {json, fail, readJSON}) {

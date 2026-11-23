@@ -2,13 +2,13 @@ import {loadOrganisationBranding} from './organisation-branding.js';
 import {applyClassPalette} from './class-palettes.mjs';
 import {editClassPalette} from './class-palette-dialog.js';
 import {createTranscriptSummary} from './transcript-summary.js';
-import {createAssignments} from './assignments-workspace.js?v=20261110-gradebook';
+import {createAssignments} from './assignments-workspace.js?v=20261123-class-transcripts';
 import {createAssessmentWorkspace} from './assessment-workspace.js?v=20261118-class-identity';
 import {createClassSetup} from './class-setup.js?v=20261103-standards';
-import {createClassFiles} from './class-files.js';
-import {createMemberCourse} from './member-course.js?v=20261119-class-palettes';
+import {createClassFiles} from './class-files.js?v=20261123-class-transcripts';
+import {createMemberCourse} from './member-course.js?v=20261123-class-transcripts';
 import {api,escape,copy,signOut,requestId} from './workspace-shared.js';
-import {createCoursePlanner} from './course-planner.js?v=20261111-reporting';
+import {createCoursePlanner} from './course-planner.js?v=20261123-class-transcripts';
 import {courseIcon} from './course-overview.js?v=20261123-class-menu';
 import {unitMeter} from './learning-workspace.js?v=20261108-segments';
 import {createTeacherCalendar} from './teacher-calendar.js?v=20261119-class-palettes';
@@ -95,7 +95,13 @@ const coursePlanner=createCoursePlanner({list,root:$('#class-panel-overview'),ge
 const classFiles=createClassFiles({root:$('#class-panel-files'),teacher:true,onPlan:async id=>{await openCourseTab(id);coursePlanner.prepare();}});
 const assignments=createAssignments({root:$('#class-panel-assignments'),teacher:true});
 const newClassSetup=createClassSetup({root:$('#create-class-schedule'),onReady:ready=>{$('#create-form [type=submit]').disabled=!ready;}});
-const teacherTimeline=createMemberCourse({teacher:true,root:$('#class-panel-timeline'),onEditLesson:openCourseTab,onOpenAssignment:async(id,aid)=>{await showClassTab('assignments');const a=(await api('/api/assignments/classes/'+id)).assignments.find(a=>a.id===aid);if(a?.state==='draft')assignments.edit(a);else assignments.open(id,aid);}});
+const teacherTimeline=createMemberCourse({
+  teacher:true,root:$('#class-panel-timeline'),onEditLesson:openCourseTab,
+  onOpenAssignment:async(classId,assignmentId,lessonId)=>{
+    if(!await showClassTab('assignments')||classId!==activeClassId||activeTab!=='assignments')return;
+    await assignments.openFromTimeline(classId,assignmentId,lessonId);
+  },
+});
 const demoTimeline=createMemberCourse({teacher:true});
 const calendar=createTeacherCalendar({root:$('#teacher-calendar'),getClasses:()=>classrooms,openCourse:openCourseTab,problem});
 const classCalendar=createTeacherCalendar({root:$('#class-panel-calendar'),getClasses:()=>classrooms,getClassId:()=>activeClassId,openCourse:openCourseTab,problem});
@@ -148,7 +154,7 @@ async function showClassTab(tab,button,lessonIndex){
   const url=new URL(location.href);if(currentView==='classes'){url.searchParams.set('class',activeClassId);url.searchParams.set('tab',tab);history.replaceState(null,'',url);}
   if(tab==='dashboard')await refreshClassDashboard(activeClassId);
   if(tab==='assessment')await classAssessment.refresh();
-  if(tab==='assignments')await assignments.load(activeClassId);
+  if(tab==='assignments')return assignments.load(activeClassId);
   if(tab==='students')await loadRoster(activeClassId);
   if(tab==='overview')await coursePlanner.open(activeClassId,button,lessonIndex);
   if(tab==='files')await classFiles.open(activeClassId);

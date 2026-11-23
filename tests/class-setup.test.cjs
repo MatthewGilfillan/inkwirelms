@@ -1,5 +1,5 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
-const {classSetupFixture,users,cid}=require('./helpers/class-setup-fixture.cjs');
+const {classSetupFixture,users,cid,origin}=require('./helpers/class-setup-fixture.cjs');
 const setup={title:'New literature course',startDate:'2027-01-04',endDate:'2027-04-26',lessonCount:15,lessonMinutes:120,timeZone:'Asia/Shanghai',weeklySlots:[{day:1,startTime:'18:00',lessonMinutes:120}],billingMode:'packs',billTo:'',format:'full'};
 test('15 classes across 17 weeks require two breaks, with blank numbered sessions and calendar events',async()=>{
   const {buildScheduledCourse,scheduleSelection}=await import('../dist/class-setup-model.mjs');
@@ -50,4 +50,40 @@ test('failed AI uploads roll back, class Trash revokes access, and file updates 
     const body={action:'sharing',id:file.id,revision:file.revision,aiEnabled:true,studentDownload:true},pending=f.files(body);while(!release)await new Promise(r=>setImmediate(r));assert.equal((await f.files(body)).status,409);release();assert.equal((await pending).status,200);
     f.db.prepare('UPDATE classes SET deleted_at=1 WHERE id=?').run(cid);assert.equal((await f.files()).status,404);assert.equal((await f.api(file.downloadURL,undefined,users.sa)).status,404);
   }finally{global.fetch=previous;f.db.close();}
+});
+test('class folders persist without changing file access, and a manual transcript stays attached to its lesson',async()=>{
+ const f=await classSetupFixture();
+ try{
+  const folderBody={action:'create-folder',name:'Reading notes'};
+  assert.equal((await f.files(folderBody,users.sa)).status,403);
+  assert.equal((await f.files({...folderBody,name:'class transcripts'})).status,400);
+  const listed=await (await f.files(folderBody)).json(), folderId=listed.folders[0].id;
+  assert.equal((await (await f.files({...folderBody,name:'READING NOTES'})).json()).folderId,folderId);
+  const upload=f.upload('Public reading.txt',false,true);
+  upload.append('folderId',folderId);
+  const file=(await (await f.files(upload)).json()).files[0];
+  assert.equal(file.folderId,folderId);
+  const family=await (await f.files(undefined,users.pa)).json();
+  assert.equal(family.folders,undefined);
+  assert.equal(family.files[0].folderId,undefined);
+  assert.equal(family.files[0].id,file.id);
+  const move={action:'move',id:file.id,revision:file.revision,folderId:crypto.randomUUID()};
+  assert.equal((await f.files(move)).status,409);
+  const moved=(await (await f.files({...move,folderId:null})).json()).files[0];
+  assert.equal(moved.folderId,null);
+  assert.equal(moved.studentDownload,true);
+  const {handleLessonFeedback}=await import('../cloudflare/lesson-feedback.mjs');
+  const text='A synthetic lesson transcript uploaded by a teacher.';
+  const body={action:'save-transcript',courseRevision:1,filename:'Class example.txt',fileData:'data:text/plain;base64,'+Buffer.from(text).toString('base64')};
+  const save=who=>handleLessonFeedback(new Request(origin+'/api/lesson-feedback/classes/'+cid+'/lessons/legacy-1',
+   {method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)}),f.env,who,f.helpers);
+  assert.equal((await save(users.sa)).status,403);
+  const response=await save(users.t);
+  assert.equal(response.status,200,await response.clone().text());
+  const transcript=(await response.json()).transcript;
+  assert.equal(await (await f.api(transcript.downloadURL)).text(),text);
+  const course=structuredClone(f.course);
+  course.lessons[0].id='replacement-id';
+  assert.equal((await f.api('/api/classes/'+cid+'/overview',{revision:1,course})).status,409);
+ }finally{f.db.close();}
 });

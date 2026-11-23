@@ -1,4 +1,5 @@
 import { hasAccountAccess } from './account-access.mjs';
+import {limitClassAction} from './classes.mjs';
 import {readLessonSession,publicLessonSession} from './lesson-session-state.mjs';
 import {zoomLessonMap} from './zoom-meetings.mjs';
 import {zoomEnabled} from './zoom-connection.mjs';
@@ -10,6 +11,7 @@ import { lessonKey, lessonEnd, lessonStart, validateAssessment } from '../dist/l
 import { formatSummaryText } from '../dist/summary-format.mjs';
 import { planningAvailable, reserveRequest } from './planning-assistant.mjs';
 import { validateTranscript } from './transcript-summary.mjs';
+import {findClassTranscript, saveClassTranscript} from './class-transcripts.mjs';
 import { generateLessonFeedback } from './lesson-feedback-ai.mjs';
 
 const access = (env,user,classId) => env.DB.prepare(`SELECT c.id, o.content, o.revision FROM classes c LEFT JOIN course_overviews o ON o.class_id=c.id
@@ -79,14 +81,24 @@ export async function handleLessonFeedback(request,env,user,helpers) {
   const session=publicLessonSession((await readLessonSession(env,classId,lessonId))?.value);
   const nextLesson=nextQuizLesson(course,lessonId);
   const roster=await getRoster(env,classId), row=await read(env,classId,lessonId), state=view(row);
-  if(request.method==='GET')return json({...state,session,nextQuizLesson:nextLesson?{id:nextLesson.id,title:nextLesson.lesson.title}:null,roster,lesson:{title:lesson.title,homework:lesson.homework},endsAt,startsAt,timeZone:course.timeZone,serverNow:Date.now(),courseRevision:classroom.revision,aiAvailable:planningAvailable(env)});
+  if(request.method==='GET')return json({...state,session,nextQuizLesson:nextLesson?{id:nextLesson.id,title:nextLesson.lesson.title}:null,roster,lesson:{title:lesson.title,homework:lesson.homework},transcript:await findClassTranscript(env,classId,lessonId),endsAt,startsAt,timeZone:course.timeZone,serverNow:Date.now(),courseRevision:classroom.revision,aiAvailable:planningAvailable(env)});
   if(request.method!=='POST')return fail('Use GET or POST.',405);
   if(request.headers.get('Origin')!==env.APP_ORIGIN || request.headers.get('Sec-Fetch-Site')==='cross-site')return fail('Invalid origin.',403,'INVALID_ORIGIN');
 
   let input,draft,file;
   try {
     input=await readJSON(request,770000);
-    if(!['save','publish','publish-assessment','correct'].includes(input.action) || !Number.isInteger(input.revision) || input.revision<0 || input.courseRevision!==classroom.revision)throw Error('The course changed. Close and reopen Summary & Feedback.');
+    if(input.action==='save-transcript'){
+      if(input.courseRevision!==classroom.revision)return fail('The course changed. Reopen the lesson.',409);
+      if(!await limitClassAction(env,user.id,'class-transcript',60))return fail('Too many file changes. Try again in 15 minutes.',429);
+      const transcript=validateTranscript(input);
+      try{
+        return json({transcript:await saveClassTranscript(env,user,{classId,lessonId,courseRevision:classroom.revision,filename:transcript.filename,bytes:transcript.content})});
+      }catch(error){
+        return fail(error.status?error.message:'Could not save the transcript. Try again.',error.status||502);
+      }
+    }
+    if(!['save','publish','publish-assessment','correct'].includes(input.action) || !Number.isInteger(input.revision) || input.revision<0 || input.courseRevision!==classroom.revision)throw Error('The course changed. Close and reopen Lesson feedback.');
     if(!session&&(startsAt===null||Date.now()<startsAt))return fail('Student assessment opens at the start of this lesson. Save a valid date and time first.',409,'LESSON_NOT_STARTED');
     if(['publish','correct'].includes(input.action)&&(session?session.phase!=='ended':endsAt===null||Date.now()<endsAt))return fail('Transcript recaps open after this lesson ends. You can save or publish student assessments during class.',409,'LESSON_NOT_ENDED');
     draft=validateAssessment(input.draft,roster,false);

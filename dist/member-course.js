@@ -2,16 +2,16 @@ import {LIVE_TEACHING} from './product.mjs';
 import {applyClassPalette} from './class-palettes.mjs';
 import {timelineState,focusedTimeline} from './timeline-model.mjs';
 import {lessonSessionControls} from './lesson-session.js';
-import {teacherLessonHTML,boardEvidenceHTML,openEvidencePreview} from './timeline-view.js';
-import {mountZoomMeeting,openWeeklyZoom} from './zoom-meetings.js?v=20261119-class-palettes';
+import {teacherLessonHTML,boardEvidenceHTML,openEvidencePreview} from './timeline-view.js?v=20261123-class-transcripts';
+import {mountZoomMeeting,openWeeklyZoom} from './zoom-meetings.js?v=20261123-class-transcripts';
 import {renderPublishedGrades} from './gradebook.js?v=20261110-gradebook';
-import {createAssignments} from './assignments-workspace.js?v=20261110-gradebook';
+import {createAssignments} from './assignments-workspace.js?v=20261123-class-transcripts';
 import {createLessonQuiz} from './lesson-quiz.js';
 import {quizScoreHTML,teacherStudentHTML} from './quiz-results.js?v=20261119-feedback-table';
 import {api,escape} from './workspace-shared.js';
 import {renderLessonReport} from './lesson-feedback-view.js?v=20261103-skin';
 import {renderSummary} from './summary-format.mjs';
-import {createLessonFeedback} from './lesson-feedback.js';
+import {createLessonFeedback} from './lesson-feedback.js?v=20261123-class-transcripts';
 import {learningWorkspace} from './learning-workspace.js?v=20261108-segments';
 
 export function createMemberCourse({teacher=false,parent=false,root=null,onEditLesson,onOpenAssignment}={}) {
@@ -71,7 +71,7 @@ export function createMemberCourse({teacher=false,parent=false,root=null,onEditL
     let next=Infinity;
     for(const button of dialog.querySelectorAll('[data-timeline-feedback],[data-timeline-recap]')){
       const recap=button.hasAttribute('data-timeline-recap'),lesson=data.course.lessons.find(l=>l.id===(button.dataset.timelineFeedback||button.dataset.timelineRecap)),availableAt=recap?lesson.endsAt:(lesson.startsAt??lesson.endsAt),left=availableAt===null?Infinity:availableAt-(data.serverNow+performance.now()-loadedAt);
-      button.disabled=lesson.session?(recap?lesson.session.phase!=='ended':false):left>0;button.title=lesson.status==='cancelled'?'Cancelled lessons do not accept feedback.':lesson.endsAt===null?'Set a date and time in Edit course overview.':left>0?(recap?'Transcript recaps open after class.':'Available from the start of class.'):(recap?'Open transcript recap':'Assess students');
+      button.disabled=lesson.session?(recap?lesson.session.phase!=='ended':false):left>0;button.title=lesson.status==='cancelled'?'Cancelled lessons do not accept feedback.':lesson.endsAt===null?'Set a date and time in Edit course overview.':left>0?(recap?'Transcript summaries open after class.':'Available from the start of class.'):(recap?'Open transcript and summary':'Open lesson feedback');
       if(left>0)next=Math.min(next,left);
       if(recap)continue;const badge=button.closest('.timeline-lesson').querySelector('[data-lesson-status]');badge.textContent=timelineState(lesson,data.serverNow+performance.now()-loadedAt).label;
     }
@@ -93,7 +93,7 @@ export function createMemberCourse({teacher=false,parent=false,root=null,onEditL
       if(!data.course){$('[data-timeline-body]').textContent='The teacher has not saved a course outline yet.';if(!data.teacher&&!data.demo){const grades=document.createElement('section');$('[data-timeline-body]').prepend(grades);renderPublishedGrades(grades,classId,{learnerId:learner,parent});}status('');return;}
       const course=data.course;
       const inherited=root?.closest('[data-class-theme]');applyClassPalette(inherited||dialog,course.classPalette,classId);
-      if(data.teacher)$('[data-timeline-body]').innerHTML=`${!compact&&course.description?`<p class="timeline-description">${escape(course.description)}</p>`:''}<div class="lesson-timeline">${course.lessons.map(lesson=>teacherLessonHTML(lesson,course,{editable:!!onEditLesson})).join('')}</div>`;
+      if(data.teacher)$('[data-timeline-body]').innerHTML=`${!compact&&course.description?`<p class="timeline-description">${escape(course.description)}</p>`:''}<div class="lesson-timeline">${course.lessons.map(lesson=>teacherLessonHTML(lesson,course,{classId,editable:!!onEditLesson})).join('')}</div>`;
       if(!data.teacher){
         const notebookURL='/notebooks?'+new URLSearchParams({classId,...(learner?{notebookId:classId+'.'+learner}:{})});
         $('[data-timeline-body]').innerHTML=learningWorkspace(data,notebookURL);
@@ -108,17 +108,41 @@ export function createMemberCourse({teacher=false,parent=false,root=null,onEditL
         const reportRoot=$(`[data-timeline-lesson="${lesson.id}"]`);
         if(data.teacher){
           const students=new Set([...(lesson.quiz?.results||[]),...(lesson.report?.assessments||[])].map(s=>s.learnerId));
-          reportRoot.innerHTML=`${lesson.report?.summary?'<details class="timeline-details"><summary>Class recap</summary><div data-teacher-recap></div></details>':''}<details class="timeline-details timeline-assessments"><summary>Student assessments${students.size?` <span class="timeline-count">${students.size}</span>`:''}</summary><div>${teacherStudentHTML(lesson)}</div></details>`;
+          reportRoot.innerHTML=`${lesson.report?.summary?'<details class="timeline-details"><summary>Class Summary</summary><div data-teacher-recap></div></details>':''}<details class="timeline-details timeline-assessments"><summary>Student assessments${students.size?` <span class="timeline-count">${students.size}</span>`:''}</summary><div>${teacherStudentHTML(lesson)}</div></details>`;
           if(lesson.report?.summary)renderSummary(reportRoot.querySelector('[data-teacher-recap]'),lesson.report.summary);
         }else if(lesson.report)renderLessonReport(reportRoot,lesson.report,lesson.homework,lesson.report.assessment,{parent:parent||data.demo,includeHomework:false});
       }
       for(const lesson of course.lessons){
-        if(data.teacher){const area=$(`[data-lesson-quiz-summary="${lesson.id}"]`),link=document.createElement('a');link.className='teacher-button secondary timeline-quiz-action';link.href='/teacher?'+new URLSearchParams({view:'assessment',assessment:'gradebook',class:classId,activitySource:'lesson:'+lesson.id});link.textContent='Assess activity / standards';area.closest('.timeline-content').querySelector('.timeline-actions-main').append(link);}
         const target=$(`[data-lesson-quiz-summary="${lesson.id}"]`),quiz=lesson.quiz,pollOnly=quiz&&quiz.total===0;
         const count=quiz?[quiz.total?`${quiz.total} question${quiz.total===1?'':'s'}`:'',quiz.pollCount?`${quiz.pollCount} poll${quiz.pollCount===1?'':'s'} · not graded`:''].filter(Boolean).join(' · '):'';
         target.innerHTML=`<h4>${pollOnly?'Class poll':'Pre-lesson quiz'}</h4><p>${quiz?escape(quiz.title)+' · '+count:'Not assigned'}</p>${data.teacher?`<button type="button" class="teacher-button secondary timeline-quiz-action" data-open-quiz="${escape(lesson.id)}">${lesson.hasQuizDraft?'Review AI draft':quiz?'View / edit quiz':'Set up quiz'}</button>`:quiz?`${quizScoreHTML(quiz.result)}${data.canTakeQuiz?`<button type="button" class="teacher-button secondary" data-open-quiz="${escape(lesson.id)}">${pollOnly?(quiz.result?.latest?'View responses':quiz.result?.inProgress?'Continue poll':lesson.status==='cancelled'?'View poll':'Take poll'):lesson.status==='cancelled'?'Review quiz':quiz.result?.inProgress?'Continue quiz':quiz.result?.latest?'Review / retry quiz':'Take quiz'}</button>`:''}`:''}`;
       }
-      if(!data.demo){try{const assignmentData=await api('/api/assignments/classes/'+classId);if(version!==epoch)return;for(const lesson of course.lessons){const target=$(`[data-lesson-quiz-summary="${lesson.id}"]`);const linked=assignmentData.assignments.filter(a=>a.lessonId===lesson.id);if(linked.length){const holder=data.teacher?target.closest('.timeline-content').querySelector('[data-timeline-assignments]'):document.createElement('section');holder.hidden=false;holder.className='timeline-linked-assignments';holder.innerHTML='<h4>Assignments</h4>'+linked.map(a=>`<button type="button" class="teacher-button secondary" data-linked-assignment="${escape(a.id)}">${escape(a.title)}${a.state==='draft'?' · Teacher draft':''}</button>`).join('');if(!data.teacher)target.after(holder);}}}catch{const hint=document.createElement('p');hint.className='planner-hint';hint.textContent='Assignment links could not load. Open Assignments or refresh the timeline.';$('[data-timeline-body]').append(hint);}}
+      if(!data.demo){
+        try{
+          const {assignments}=await api('/api/assignments/classes/'+classId);
+          if(version!==epoch)return;
+          for(const lesson of course.lessons){
+            const target=$(`[data-lesson-quiz-summary="${lesson.id}"]`);
+            const linked=assignments.filter(a=>a.lessonId===lesson.id);
+            if(data.teacher){
+              const holder=target.closest('.timeline-content').querySelector('[data-timeline-assignments]');
+              holder.innerHTML=linked.length?linked.map(a=>`<button type="button" class="teacher-button secondary" data-linked-assignment="${escape(a.id)}">${a.state==='draft'?'Open draft':'Open assignment'} · ${escape(a.title)}</button>`).join('')
+                :onOpenAssignment?`<button type="button" class="teacher-button secondary" data-create-assignment="${escape(lesson.id)}">Create assignment</button>`:'';
+            }else if(linked.length){
+              const holder=document.createElement('section');
+              holder.className='timeline-linked-assignments';
+              holder.innerHTML='<h4>Assignments</h4>'+linked.map(a=>`<button type="button" class="teacher-button secondary" data-linked-assignment="${escape(a.id)}">${escape(a.title)}</button>`).join('');
+              target.after(holder);
+            }
+          }
+        }catch{
+          if(version!==epoch)return;
+          const hint=document.createElement('p');
+          hint.className='planner-hint';
+          hint.textContent='Assignment links could not load. Open Assignments or refresh the timeline.';
+          $('[data-timeline-body]').append(hint);
+        }
+      }
       if(!data.demo&&!parent){try{
         const boards=await api('/api/class-boards/classes/'+classId);if(version!==epoch)return;
         for(const lesson of course.lessons){const html=boardEvidenceHTML(classId,lesson,boards.pages||[]);if(!html)continue;const target=$(`[data-lesson-quiz-summary="${lesson.id}"]`),holder=data.teacher?target.closest('.timeline-content').querySelector('[data-timeline-evidence]'):document.createElement('section');holder.innerHTML=html;if(!data.teacher)target.after(holder);}
@@ -145,7 +169,12 @@ export function createMemberCourse({teacher=false,parent=false,root=null,onEditL
   dialog.addEventListener('keydown',event=>{const settings=$('.timeline-header-settings');if(event.key==='Escape'&&settings.open){event.preventDefault();event.stopPropagation();settings.open=false;settings.querySelector('summary').focus({preventScroll:true});}});
   dialog.addEventListener('click',event=>{const button=event.target.closest('[data-timeline-feedback],[data-timeline-recap]');if(button && !button.disabled)feedback.open(classId,button.dataset.timelineFeedback||button.dataset.timelineRecap,button,{tab:button.hasAttribute('data-timeline-recap')?'transcript':'assessment'});});
   dialog.addEventListener('click',event=>{const button=event.target.closest('[data-timeline-edit]');if(button)onEditLesson?.(classId,button,Number(button.dataset.timelineEdit));});
-  dialog.addEventListener('click',event=>{const b=event.target.closest('[data-linked-assignment]');if(b){if(teacher)onOpenAssignment?.(classId,b.dataset.linkedAssignment);else assignmentWorkspace.open(classId,b.dataset.linkedAssignment,'all',learner);}});
+  dialog.addEventListener('click',event=>{
+    const button=event.target.closest('[data-linked-assignment],[data-create-assignment]');
+    if(!button)return;
+    if(teacher)onOpenAssignment?.(classId,button.dataset.linkedAssignment,button.dataset.createAssignment);
+    else assignmentWorkspace.open(classId,button.dataset.linkedAssignment,'all',learner);
+  });
   dialog.addEventListener('click',event=>{const button=event.target.closest('[data-evidence-zoom]');if(button)openEvidencePreview(button);});
   dialog.addEventListener('click',event=>{const button=event.target.closest('[data-open-quiz]');if(button)quizPlayer.open(classId,button.dataset.openQuiz,button);});
   document.addEventListener('inkwire:quiz-changed',async event=>{

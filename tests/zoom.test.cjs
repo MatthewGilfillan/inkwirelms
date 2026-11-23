@@ -193,3 +193,44 @@ test('teacher transcript viewing uses the exact ended occurrence without persist
   f.db.prepare('DELETE FROM zoom_connections').run();await f.meeting('teacher',{action:'read-transcript',revision},409);
  }finally{global.fetch=original;f.db.close();}
 });
+test('Zoom recording completion publishes the share link, and explicit transcript saving stays private and idempotent',async()=>{
+ const f=await fixture(),original=global.fetch;
+ try{
+  await f.create(false);
+  await f.webhook('meeting.ended');
+  const recording='https://zoom.us/rec/share/class-test';
+  await f.webhook('recording.completed',{uuid:'unrelated',share_url:recording});
+  assert.equal((await f.meeting()).meeting.recordingURL,'');
+  assert.equal((await f.webhook('recording.completed',{share_url:recording})).status,204);
+  assert.equal((await f.meeting()).meeting.recordingURL,recording);
+  assert.equal(f.db.prepare('SELECT count(*) AS n FROM zoom_recap_jobs').get().n,0);
+  const revision=(await f.meeting()).meeting.revision, text='Teacher: This synthetic transcript is for a single lesson.';
+  await f.meeting('student',{action:'save-transcript',revision},403);
+  await f.meeting('otherTeacher',{action:'save-transcript',revision},404);
+  let reads=0;
+  global.fetch=async url=>{
+   reads++;
+   if(String(url).endsWith('/recordings'))return Response.json({uuid:'exact-instance',host_id:'zoom-host',recording_files:[
+     {recording_type:'audio_transcript',status:'completed',download_url:'https://zoom.us/test-file'}
+   ]});
+   assert.equal(String(url),'https://zoom.us/test-file');
+   return new Response(text);
+  };
+  const saved=await f.meeting('teacher',{action:'save-transcript',revision});
+  assert.deepEqual(await f.meeting('teacher',{action:'save-transcript',revision}),saved);
+  assert.equal(reads,2);
+  assert.equal(f.objects.size,1);
+  const {handleClassFiles}=await import('../cloudflare/class-files.mjs');
+  const list='/api/class-files/classes/'+f.classId, request=(path,who,body)=>handleClassFiles(f.req(path,body),f.env,f.users[who],helpers);
+  const files=(await (await request(list,'teacher')).json()).files;
+  assert.equal(files.length,1);
+  assert.equal(files[0].transcript,true);
+  assert.equal(files[0].aiSupported,false);
+  assert.equal(await (await request(saved.transcript.downloadURL,'teacher')).text(),text);
+  for(const role of ['student','parent']){
+   assert.deepEqual((await (await request(list,role)).json()).files,[]);
+   assert.equal((await request(saved.transcript.downloadURL,role)).status,404);
+  }
+  assert.equal((await request(list,'teacher',{action:'sharing',id:files[0].id,revision:1,aiEnabled:true,studentDownload:true})).status,403);
+ }finally{global.fetch=original;f.db.close();}
+});

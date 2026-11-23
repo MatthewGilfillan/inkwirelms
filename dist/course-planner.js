@@ -4,11 +4,11 @@ import {createAssessmentSettings} from './assessment-settings.js?v=20261103-stan
 import {createClassSetup} from './class-setup.js?v=20261103-standards';
 import {createCoursePreparation} from './course-preparation.js';
 import {createCourseQuizSetup} from './course-resources.js';
-import {courseOverviewHTML,courseIcon} from './course-overview.js';
+import {courseOverviewHTML,courseIcon} from './course-overview.js?v=20261123-class-transcripts';
 import {createLessonQuiz} from './lesson-quiz.js';
 import {createCourseSchedule} from './course-schedule.js';
 import {lessonTiming,billingSchedule,applySchedule} from './schedule-model.mjs';
-import {createLessonFeedback} from './lesson-feedback.js';
+import {createLessonFeedback} from './lesson-feedback.js?v=20261123-class-transcripts';
 import {lessonKey,lessonEnd,lessonStart} from './lesson-feedback-model.mjs';
 import { formats, useFormat } from './course-formats.mjs';
 import { api, escape } from './workspace-shared.js';

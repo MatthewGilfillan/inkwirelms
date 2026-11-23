@@ -28,7 +28,7 @@ test('create timetable, cross out two weeks, preserve session details, share a f
     }catch(e){errors.push(e.stack);await route.fulfill({status:500,json:{message:e.message}});}
   });
   try{
-    await page.goto('http://127.0.0.1:8788/teacher.html?view=classes');await page.getByRole('button',{name:'+ Create class',exact:true}).click();
+    await page.goto((process.env.INKWIRE_TEST_BASE_URL||'http://127.0.0.1:8788')+'/teacher.html?view=classes');await page.getByRole('button',{name:'+ Create class',exact:true}).click();
     const form=page.locator('#create-form');await form.locator('[data-standards-primary]').selectOption('later');await form.getByLabel('Class name',{exact:true}).fill('Calendar trial');
     for(const el of await form.locator('[data-day]').all())await el.uncheck();await form.locator('[data-day="1"]').check();
     await form.locator('[data-setup="startDate"]').fill('2027-01-04');await form.locator('[data-setup="endDate"]').fill('2027-04-26');
@@ -45,7 +45,7 @@ test('create timetable, cross out two weeks, preserve session details, share a f
     await page.getByRole('button',{name:'Save timetable',exact:true}).click();await page.locator('[data-course-overview]').waitFor({state:'visible'});
     saved=JSON.parse(f.db.prepare('SELECT content FROM course_overviews WHERE class_id=?').get(row.id).content);assert.equal(saved.lessons[0].goal,'Explore the author’s background.');assert.equal(saved.lessons[1].title,'Week 1 Lesson 2');assert.equal(saved.lessons[1].startTime,'10:00');
     await page.setViewportSize({width:1360,height:1000});await page.getByRole('tab',{name:'Timeline',exact:true}).click();await page.getByRole('heading',{name:/Week 1 Lesson 1/}).waitFor();
-    await page.getByRole('tab',{name:'Class files',exact:true}).click();await page.getByText('Your class library starts here',{exact:true}).waitFor();
+    await page.getByRole('tab',{name:'Class files',exact:true}).click();await page.getByRole('button',{name:'Class transcripts',exact:true}).waitFor();
     await page.locator('[data-files-input]').setInputFiles({name:'Reading guide.txt',mimeType:'text/plain',buffer:Buffer.from('Original reading guide for this test.')});await page.getByRole('button',{name:'Upload files',exact:true}).click();await page.getByRole('heading',{name:'Reading guide.txt',exact:true}).waitFor();
     assert.equal(f.db.prepare('SELECT student_download FROM class_files WHERE class_id=?').get(row.id).student_download,0);
     await page.locator('[data-file-students]').check();await page.getByRole('button',{name:'Save sharing for Reading guide.txt',exact:true}).click();await page.getByText('Visible to this class and linked parents',{exact:true}).waitFor();await page.screenshot({path:'/tmp/inkwire-class-files.png',fullPage:true});
@@ -53,7 +53,7 @@ test('create timetable, cross out two weeks, preserve session details, share a f
     await page.getByRole('button',{name:'Populate overview with AI',exact:true}).click();await page.locator('[data-prep-start]:not([disabled])').waitFor();assert.equal(await page.locator('[data-prep-count]').inputValue(),'8');assert.equal(await page.locator('[data-prep-count]').isEnabled(),false);assert.equal(await page.locator('[data-prep-length]').inputValue(),'settings');
     await page.getByRole('button',{name:'Prepare whole course',exact:true}).click();await page.locator('[data-prep-status]').getByText(/preparation complete/).waitFor();await page.getByRole('button',{name:'Use plan in editor',exact:true}).click();await page.getByRole('button',{name:'Save course overview',exact:true}).click();await page.locator('[data-course-overview]').getByRole('heading',{name:'Prepared literature study',exact:true}).waitFor();
     const prepared=JSON.parse(f.db.prepare('SELECT content FROM course_overviews WHERE class_id=?').get(row.id).content);assert.deepEqual(prepared.lessons.map(l=>[l.id,l.date,l.startTime,l.lessonMinutes]),saved.lessons.map(l=>[l.id,l.date,l.startTime,l.lessonMinutes]));assert.equal(prepared.lessons[0].goal,'Compare evidence.');
-    f.db.prepare('INSERT INTO class_students VALUES(?,?,0)').run(row.id,'a');role='student';await page.goto('http://127.0.0.1:8788/student.html');await page.getByRole('button',{name:'Class files',exact:true}).click();await page.getByRole('heading',{name:'Reading guide.txt',exact:true}).waitFor();assert.equal(await page.getByText('Use with AI',{exact:true}).count(),0);
+    f.db.prepare('INSERT INTO class_students VALUES(?,?,0)').run(row.id,'a');role='student';await page.goto((process.env.INKWIRE_TEST_BASE_URL||'http://127.0.0.1:8788')+'/student.html');await page.getByRole('button',{name:'Class files',exact:true}).click();await page.getByRole('heading',{name:'Reading guide.txt',exact:true}).waitFor();assert.equal(await page.getByText('Use with AI',{exact:true}).count(),0);
     assert.deepEqual(errors,[]);
   }catch(e){console.error('Page errors:',errors);console.error(await page.locator('body').innerText());throw e;}finally{global.fetch=previousFetch;await browser.close();f.db.close();}
 });
