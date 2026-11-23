@@ -21,7 +21,7 @@ test('teacher uploads course resources, generates private quiz drafts, edits and
   return route.fulfill({status:404,json:{message:'Not found'}});
  });
  try{
-  await page.goto('http://127.0.0.1:8788/teacher.html?view=classes');await page.getByRole('tab',{name:'Course overview',exact:true}).click();await page.getByRole('button',{name:'Edit Unit Plan',exact:true}).click();await page.getByText('Resources & AI quizzes',{exact:true}).click();
+  await page.goto((process.env.INKWIRE_TEST_BASE_URL||'http://127.0.0.1:8788')+'/teacher.html?view=classes');await page.getByRole('tab',{name:'Class dashboard',exact:true}).click();await page.getByRole('button',{name:'Edit Unit Plan',exact:true}).click();await page.getByText('Resources & AI quizzes',{exact:true}).click();
   await page.locator('[data-resource-files]').setInputFiles([{name:'Book.txt',mimeType:'text/plain',buffer:Buffer.from('The narrator tells the story. Quotations support interpretations.')},{name:'Unit plan.csv',mimeType:'text/csv',buffer:Buffer.from('lesson,objective\n1,Narrator\n2,Textual evidence')}]);await page.getByRole('button',{name:'Upload resources',exact:true}).click();await page.getByText(/Resources ready/).waitFor();assert.equal(files,2);
   await page.getByRole('button',{name:'Draft quizzes for course',exact:true}).click();await page.getByText('2 quiz drafts ready for review.',{exact:true}).waitFor();assert.equal(generations,1);assert.equal(f.db.prepare('SELECT count(*) n FROM lesson_quizzes').get().n,0);
   await page.locator('.course-quiz-setup').scrollIntoViewIfNeeded();await page.screenshot({path:'/tmp/inkwire-ai-quiz-course-resources.png'});
@@ -29,6 +29,11 @@ test('teacher uploads course resources, generates private quiz drafts, edits and
   await page.locator('[data-question-prompt]').first().fill('Who is narrating this passage?');fail=true;page.once('dialog',dialog=>dialog.accept());await page.getByRole('button',{name:'Suggest questions with AI',exact:true}).click();await page.locator('[data-quiz-error]').getByText(/OpenAI could not/).waitFor();assert.equal(await page.locator('[data-question-prompt]').first().inputValue(),'Who is narrating this passage?');assert.equal(f.db.prepare('SELECT count(*) n FROM lesson_quizzes').get().n,0);
   fail=false;await page.screenshot({path:'/tmp/inkwire-ai-quiz-review.png'});await page.setViewportSize({width:390,height:844});assert.equal(await page.locator('dialog.lesson-quiz').evaluate(el=>el.scrollWidth<=el.clientWidth),true);await page.screenshot({path:'/tmp/inkwire-ai-quiz-mobile.png'});
   await page.getByRole('button',{name:'Save & assign quiz',exact:true}).click();await page.getByText('Quiz assigned to this lesson.',{exact:true}).waitFor();assert.equal(f.db.prepare('SELECT count(*) n FROM lesson_quizzes').get().n,1);assert.equal(f.db.prepare('SELECT count(*) n FROM quiz_drafts').get().n,1);
-  await page.getByRole('button',{name:'Close pre-lesson quiz',exact:true}).click();await page.getByRole('tab',{name:'Timeline',exact:true}).click();await page.getByRole('button',{name:'Review AI draft',exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'View / edit quiz',exact:true}).count(),1);assert.deepEqual(errors,[]);
+  await page.getByRole('button',{name:'Close pre-lesson quiz',exact:true}).click();
+  await page.getByRole('button',{name:'Class menu Class dashboard',exact:true}).click();
+  await page.getByRole('tab',{name:'Timeline',exact:true}).click();
+  await page.getByRole('button',{name:'Review AI draft',exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'View / edit quiz',exact:true}).count(),1);
+  assert.deepEqual(errors,[]);
  }finally{global.fetch=fetch;await browser.close();f.db.close();}
 });

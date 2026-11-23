@@ -12,7 +12,7 @@ test('teacher chooses Friday/Saturday times, skips extra dates, cancels and resc
   return route.fulfill({status:404,json:{}});
  });
  try{
-  await page.goto('http://127.0.0.1:8788/teacher.html?view=classes');await page.getByRole('tab',{name:'Course overview',exact:true}).click();await openPlanner(page);
+  await page.goto((process.env.INKWIRE_TEST_BASE_URL||'http://127.0.0.1:8788')+'/teacher.html?view=classes');await page.getByRole('tab',{name:'Class dashboard',exact:true}).click();await openPlanner(page);
   await page.locator('#course-end').fill('2027-01-30');await page.getByText('Weekly lesson days & times',{exact:true}).click();
   await page.getByRole('button',{name:'+ Add weekly lesson time',exact:true}).click();const friday=page.locator('[data-weekly-slot="0"]');await friday.locator('[data-slot-field=day]').selectOption('5');await friday.locator('[data-slot-field=startTime]').fill('18:00');await friday.locator('[data-slot-field=lessonMinutes]').fill('90');
   await page.getByRole('button',{name:'+ Add weekly lesson time',exact:true}).click();const saturday=page.locator('[data-weekly-slot="1"]');await saturday.locator('[data-slot-field=day]').selectOption('6');await saturday.locator('[data-slot-field=startTime]').fill('10:00');await saturday.locator('[data-slot-field=lessonMinutes]').fill('60');

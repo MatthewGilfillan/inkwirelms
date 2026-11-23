@@ -2,11 +2,8 @@
    their own meanings; navigation, lesson states and actions share this palette. */
 [data-class-theme]{--class-panel:var(--class-surface);--class-sheet:var(--class-paper);--class-text:var(--class-ink);--class-line:var(--class-border);--class-highlight:var(--class-accent);--class-on-highlight:var(--class-on-accent);--class-companion:var(--class-secondary);--class-companion-panel:var(--class-secondary-surface);--class-companion-ink:var(--class-secondary-ink)}
 html[data-lms-theme=dark] [data-class-theme]{--class-panel:var(--class-dark);--class-sheet:var(--class-dark-paper);--class-text:var(--class-dark-ink);--class-line:var(--class-dark-border);--class-highlight:var(--class-dark-accent);--class-on-highlight:var(--class-dark-on-accent);--class-companion:var(--class-dark-secondary);--class-companion-panel:var(--class-dark-secondary-surface);--class-companion-ink:var(--class-dark-secondary-ink)}
-[data-class-theme] :is(.class-workspace-heading,.class-tab-list){border-color:var(--class-line)}
+[data-class-theme] .class-workspace-heading{border-color:var(--class-line)}
 [data-lms-skin] .workspace-header .today-nav [data-class-theme][data-teacher-view=classes][aria-pressed=true]:after{background:linear-gradient(90deg,var(--class-highlight),var(--class-companion));box-shadow:none}
-[data-class-theme] .class-tab-list button[aria-selected=true],
-[data-class-theme] .class-tab-list button:hover{background:var(--class-panel)!important;color:var(--class-text)!important;border-bottom-color:var(--class-highlight)!important}
-[data-class-theme] .class-tab-list button:before{background:linear-gradient(to top,var(--class-companion-panel),transparent)!important}
 [data-class-theme] :is(.unit-meter-track,.learning-step.is-current){background:var(--class-panel)}
 [data-class-theme] .unit-meter progress{background:var(--class-panel)}
 [data-class-theme] .unit-meter progress::-webkit-progress-bar{background:var(--class-panel)}
@@ -18,7 +15,7 @@ html[data-lms-theme=dark] [data-class-theme]{--class-panel:var(--class-dark);--c
 [data-class-theme] :is(.gb-toggle,.assessment-view-tabs,.assessment-evidence-layout) button[aria-pressed=true]{background:var(--class-panel)!important;color:var(--class-text)!important;border-color:var(--class-line)!important}
 [data-class-theme] .timeline-actions .teacher-button[data-lesson-session]{background:var(--class-highlight)!important;color:var(--class-on-highlight)!important;border-color:var(--class-highlight)!important}
 [data-class-theme] .timeline-actions .teacher-button[data-timeline-feedback]{background:var(--class-companion-panel)!important;color:var(--class-companion-ink)!important}
-[data-class-theme] .teacher-button:focus-visible,[data-class-theme] .class-tab-list button:focus-visible{outline-color:var(--class-highlight)}
+[data-class-theme] .teacher-button:focus-visible{outline-color:var(--class-highlight)}
 [data-class-theme] .timeline-lesson[data-timeline-tone]>.timeline-content,
 html[data-lms-theme=dark] :is(#class-workspace,.member-course)[data-class-theme] .timeline-lesson[data-timeline-tone]>.timeline-content{background:linear-gradient(120deg,var(--class-panel),var(--class-sheet) 80%)!important;border-color:var(--class-line)!important;border-left-color:var(--class-highlight)!important}
 [data-class-theme] .lesson-timeline .timeline-lesson:not(:last-child):before{background:var(--class-line)!important;box-shadow:none!important}

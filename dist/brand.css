@@ -80,9 +80,6 @@ body, body[data-account-page] { background: var(--paper); color: var(--ink); }
 /* Class navigation, rosters, planning, calendar, quizzes and feedback. */
 .teacher-eyebrow, .class-workspace-heading label, .timeline-details > summary,
 .quiz-score strong, .roster-rate, .plan-lesson summary b { color: var(--brand-navy); }
-.class-tab-list button[aria-selected=true] { background: var(--brand-mint); border-color: var(--brand-navy); color: var(--brand-dark); }
-.class-tab-list button:hover { background: var(--brand-mint-soft); }
-.class-tab-list button[aria-selected=true]:hover { background: var(--brand-mint-hover); }
 .teacher-view-nav button[aria-pressed=true], .sidebar nav a.active { background: var(--brand-lavender); color: var(--brand-navy); }
 .class-badge, .course-tag, .course-assistant .class-badge, .datebox, .pill { background: var(--brand-lavender); color: var(--brand-navy); }
 .student-table thead th, .calendar-weekdays { background: var(--brand-lavender); color: var(--brand-navy); }

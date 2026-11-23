@@ -9,6 +9,7 @@ import {createClassFiles} from './class-files.js';
 import {createMemberCourse} from './member-course.js?v=20261119-class-palettes';
 import {api,escape,copy,signOut,requestId} from './workspace-shared.js';
 import {createCoursePlanner} from './course-planner.js?v=20261111-reporting';
+import {courseIcon} from './course-overview.js?v=20261123-class-menu';
 import {unitMeter} from './learning-workspace.js?v=20261108-segments';
 import {createTeacherCalendar} from './teacher-calendar.js?v=20261119-class-palettes';
 import {createTeacherToday} from './teacher-today.js?v=20261119-class-palettes';
@@ -28,14 +29,37 @@ document.querySelectorAll('dialog').forEach(dialog=>{
   dialog.querySelector('[data-close]').addEventListener('click',()=>dialog.close());
   dialog.addEventListener('close',()=>{if(returnFocus?.isConnected)returnFocus.focus();});
 });
-const tabs=[['overview','Course overview'],['students','Students'],['calendar','Calendar'],['timeline','Timeline'],['assignments','Assignments'],['assessment','Assessment'],['notebooks','Notebooks'],['files','Class files']];
+const tabs = [
+  ['overview', 'Class dashboard', 'grid'],
+  ['students', 'Students', 'people'],
+  ['calendar', 'Calendar', 'calendar'],
+  ['timeline', 'Timeline', 'checklist'],
+  ['assignments', 'Assignments', 'document'],
+  ['assessment', 'Assessment', 'chart'],
+  ['notebooks', 'Notebooks', 'book'],
+  ['files', 'Class files', 'folder'],
+];
 list.innerHTML=`<div id="class-empty" class="empty-classes" hidden><h2>No classes yet</h2><p>Create your first class, or join one with an invite code.</p></div><div id="class-workspace" hidden>
   <h1 class="visually-hidden">Class workspace</h1><div class="class-workspace-heading"><div class="class-selection"><label for="selected-class">Class</label><div class="class-selection-title-row"><select id="selected-class"></select><span data-class-organisation hidden></span></div><div class="class-selection-detail"><p id="selected-class-detail"></p><span class="class-badge" id="class-membership"></span><button type="button" class="class-colour-button" id="class-colours" title="Change class colours"><span aria-hidden="true">●</span> Class colours</button></div></div><div id="selected-class-progress" aria-live="polite"></div><div class="class-header-actions"></div></div>
-  <div class="class-tab-list" role="tablist" aria-label="Class workspace">${tabs.map(([id,label])=>`<button type="button" role="tab" id="class-tab-${id}" aria-controls="class-panel-${id}" aria-selected="${id==='overview'}" tabindex="${id==='overview'?0:-1}" data-class-tab="${id}">${label}</button>`).join('')}</div>
+  <div class="class-workspace-layout">
+    <div class="class-workspace-nav">
+      <button type="button" class="class-menu-toggle" aria-expanded="false" aria-controls="class-workspace-menu">
+        <span>Class menu</span><strong data-current-class-tab>Class dashboard</strong>
+      </button>
+      <div class="class-tab-list" id="class-workspace-menu" role="tablist" aria-label="Class workspace" aria-orientation="vertical">
+        ${tabs.map(([id, label, icon]) => `<button type="button" role="tab" id="class-tab-${id}" aria-controls="class-panel-${id}" aria-selected="${id === 'overview'}" tabindex="${id === 'overview' ? 0 : -1}" data-class-tab="${id}">${courseIcon(icon)}<span>${label}</span></button>`).join('')}
+      </div>
+    </div>
+    <div class="class-workspace-content">
   ${tabs.map(([id,label])=>`<section id="class-panel-${id}" role="tabpanel" aria-labelledby="class-tab-${id}" ${id==='overview'?'':'hidden'}>${id==='students'?`<div class="roster-heading"><div><h2>Students</h2><p id="roster-count"></p></div><div class="teacher-actions"><button type="button" class="teacher-button" id="class-add-student">+ Add student</button><button type="button" class="teacher-button secondary" id="class-invite-students">Invite students</button></div></div><label class="roster-search" for="student-search">Find a student<input id="student-search" type="search" placeholder="Search by name" autocomplete="off"></label><p class="roster-key">Attendance is based on published lesson assessments. Unrecorded lessons are excluded. Submission and marking queues are available in Assignments.</p><div id="selected-roster" aria-live="polite"></div><div class="teacher-actions roster-footer"><button type="button" class="text-button" id="class-demo-parents">Set up demo parent profiles</button><button type="button" class="text-button" id="class-refresh-roster">Refresh students</button></div>`:''}</section>`).join('')}
   <details class="invite-settings" id="selected-class-settings"><summary>Class settings</summary><p>Invite another teacher to manage this class.</p><button class="teacher-button secondary" type="button" id="class-teacher-invite">Create teacher invite</button><button type="button" class="text-button danger-text" id="class-delete">Delete class</button></details>
+    </div>
+  </div>
 </div>`;
-function renderClassProgress({classId,course,now,error}){if(classId!==activeClassId)return;if(course){const row=classrooms.find(c=>c.id===classId);if(row)row.classPalette=course.classPalette||null;renderClassHeading();}progressVersion++;$('#selected-class-progress').innerHTML=error?'<p class="class-progress-message">Progress unavailable. Open Course overview to retry.</p>':course?unitMeter(course,now):'<p class="class-progress-message">Save a timetable to see course progress.</p>';}
+const classTabList = list.querySelector('.class-tab-list');
+const classMenuToggle = list.querySelector('.class-menu-toggle');
+const classMenuStatus = classMenuToggle.querySelector('[data-current-class-tab]');
+function renderClassProgress({classId,course,now,error}){if(classId!==activeClassId)return;if(course){const row=classrooms.find(c=>c.id===classId);if(row)row.classPalette=course.classPalette||null;renderClassHeading();}progressVersion++;$('#selected-class-progress').innerHTML=error?'<p class="class-progress-message">Progress unavailable. Open Class dashboard to retry.</p>':course?unitMeter(course,now):'<p class="class-progress-message">Save a timetable to see course progress.</p>';}
 async function loadClassProgress(classId){const version=++progressVersion;try{const data=await api('/api/classes/'+encodeURIComponent(classId)+'/overview');if(version===progressVersion)renderClassProgress({classId,course:data.course,now:data.serverNow});}catch(error){if(version===progressVersion)renderClassProgress({classId,error});}}
 const coursePlanner=createCoursePlanner({list,root:$('#class-panel-overview'),getClasses:()=>classrooms,status,problem,onCourseLoaded:renderClassProgress,onSaved:progress=>{renderClassProgress(progress);calendar.refresh();classCalendar.refresh();today.refresh();}});
 const classFiles=createClassFiles({root:$('#class-panel-files'),teacher:true,onPlan:async id=>{await openCourseTab(id);coursePlanner.prepare();}});
@@ -76,7 +100,18 @@ async function selectClass(id){
 }
 async function showClassTab(tab,button,lessonIndex){
   if(!activeClassId)return;if(activeTab==='assessment'&&!classAssessment.canLeave())return;if(classFiles.isBusy()){status.textContent='Wait for the file upload or sharing change to finish.';return;}if(tab==='notebooks'){if(!coursePlanner.canLeave())return;coursePlanner.reset();location.assign('/notebooks?'+new URLSearchParams({classId:activeClassId}));return;}activeTab=tab;classTabs.set(activeClassId,tab);
-  for(const [id]of tabs){const selected=id===tab;$('#class-tab-'+id).setAttribute('aria-selected',String(selected));$('#class-tab-'+id).tabIndex=selected?0:-1;$('#class-panel-'+id).hidden=!selected;}
+  for (const [id, label] of tabs) {
+    const selected = id === tab;
+    const tabButton = $('#class-tab-' + id);
+    tabButton.setAttribute('aria-selected', String(selected));
+    tabButton.tabIndex = selected ? 0 : -1;
+    $('#class-panel-' + id).hidden = !selected;
+    if (selected) classMenuStatus.textContent = label;
+  }
+  if (classMenuToggle.getAttribute('aria-expanded') === 'true') {
+    if (classTabList.contains(document.activeElement) && classMenuToggle.offsetWidth) classMenuToggle.focus();
+    classMenuToggle.setAttribute('aria-expanded', 'false');
+  }
   const url=new URL(location.href);if(currentView==='classes'){url.searchParams.set('class',activeClassId);url.searchParams.set('tab',tab);history.replaceState(null,'',url);}
   if(tab==='assessment')await classAssessment.refresh();
   if(tab==='assignments')await assignments.load(activeClassId);
@@ -90,11 +125,33 @@ async function openCourseTab(id,button,lessonIndex){
   if(!await selectClass(id))return;showView('classes');await showClassTab('overview',button,lessonIndex);if(!Number.isInteger(lessonIndex))$('#selected-class').focus();
 }
 $('#selected-class').onchange=event=>selectClass(event.target.value);
-list.querySelector('[role=tablist]').addEventListener('click',event=>{const button=event.target.closest('[data-class-tab]');if(button)showClassTab(button.dataset.classTab,button);});
-list.querySelector('[role=tablist]').addEventListener('keydown',event=>{
-  const button=event.target.closest('[data-class-tab]');if(!button || !['ArrowRight','ArrowLeft','Home','End'].includes(event.key))return;
-  event.preventDefault();const index=tabs.findIndex(([id])=>id===button.dataset.classTab),next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(index+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;
-  const target=$('#class-tab-'+tabs[next][0]);target.focus();showClassTab(tabs[next][0],target);
+classMenuToggle.addEventListener('click', () => {
+  const expanded = classMenuToggle.getAttribute('aria-expanded') === 'true';
+  classMenuToggle.setAttribute('aria-expanded', String(!expanded));
+});
+classTabList.addEventListener('click', event => {
+  const button = event.target.closest('[data-class-tab]');
+  if (button) showClassTab(button.dataset.classTab, button);
+});
+classTabList.addEventListener('keydown', event => {
+  const button = event.target.closest('[data-class-tab]');
+  if (!button || !['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
+  event.preventDefault();
+  const index = tabs.findIndex(([id]) => id === button.dataset.classTab);
+  let next;
+  if (event.key === 'Home') next = 0;
+  else if (event.key === 'End') next = tabs.length - 1;
+  else next = (index + (event.key === 'ArrowDown' ? 1 : -1) + tabs.length) % tabs.length;
+  const target = $('#class-tab-' + tabs[next][0]);
+  classTabList.querySelector('[tabindex="0"]').tabIndex = -1;
+  target.tabIndex = 0;
+  target.focus();
+});
+classTabList.addEventListener('focusout', event => {
+  if (classTabList.contains(event.relatedTarget)) return;
+  for (const button of classTabList.querySelectorAll('[data-class-tab]')) {
+    button.tabIndex = button.getAttribute('aria-selected') === 'true' ? 0 : -1;
+  }
 });
 $('#student-search').oninput=()=>renderRoster(activeClassId);
 async function loadTrash(){

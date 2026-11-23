@@ -32,7 +32,7 @@ test('course overview defaults to a readable outline; editing, draft preview, sa
     return route.fulfill({status:404,json:{}});
   });
   try{
-    await page.goto((process.env.INKWIRE_TEST_ORIGIN||'http://127.0.0.1:8788')+'/teacher.html?view=classes&class='+cid);await page.getByRole('tab',{name:'Course overview',exact:true}).click();
+    await page.goto((process.env.INKWIRE_TEST_ORIGIN||process.env.INKWIRE_TEST_BASE_URL||'http://127.0.0.1:8788')+'/teacher.html?view=classes&class='+cid);await page.getByRole('tab',{name:'Class dashboard',exact:true}).click();
     await page.locator('[data-course-overview]').waitFor({state:'visible'});
     assert.equal(await page.locator('#course-form').isVisible(),false);
     assert.equal(await page.locator('[data-overview-lesson]').count(),2);
@@ -59,7 +59,7 @@ test('course overview defaults to a readable outline; editing, draft preview, sa
     assert.equal(await page.locator('[data-course-overview] img').count(),0);assert.match(await page.locator('[data-overview-lesson="0"] h3').innerText(),/<img src=x/);
     assert.equal(await firstFeedback.isEnabled(),false);assert.equal(await page.locator('[data-overview-quiz="lesson-0"]').isEnabled(),false);
     await page.getByRole('button',{name:'Continue editing unit plan',exact:true}).click();assert.match(await page.locator('#lesson-0-title').inputValue(),/Draft title/);
-    page.once('dialog',d=>d.accept());await page.locator('#selected-class').selectOption(empty);await page.getByRole('tab',{name:'Course overview',exact:true}).click();
+    page.once('dialog',d=>d.accept());await page.locator('#selected-class').selectOption(empty);await page.getByRole('tab',{name:'Class dashboard',exact:true}).click();
     await page.locator('[data-schedule-screen]').waitFor({state:'visible'});assert.equal(await page.locator('[data-overview-lesson]').count(),0);assert.equal(await page.locator('#course-form').isVisible(),false);assert.equal(saves,1);
     await page.locator('#selected-class').selectOption(cid);await page.locator('[data-course-overview]').waitFor({state:'visible'});
     await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);

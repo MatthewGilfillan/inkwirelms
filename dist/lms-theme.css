@@ -49,13 +49,13 @@
  html[data-lms-theme=dark] .today-master{background:linear-gradient(115deg,#24283f,#141f33);border-color:#383c58}
  html[data-lms-theme=dark] :is(.today-next h2,.today-next .today-topic,.today-master strong,.today-class-copy strong,.today-review-row strong){color:var(--theme-text)}
  html[data-lms-theme=dark] :is(.today-meta,.today-eyebrow,.today-panel>p,.today-master small,.today-class-copy small,.today-class-time,.today-class-time small,.upcoming-row small,.unit-meter>div,.unit-meter strong,.member-class p,.learning-lesson-heading>p,.learning-activity-content p,.learning-course-intro p,.learning-course-intro .lms-kicker,.learning-step small){color:var(--theme-muted)}
- html[data-lms-theme=dark] :is(.today-class-row,.today-review-row,.upcoming-row,.unit-overview-row,.overview-lesson,.class-tab-list,.student-table :is(th,td),.calendar-day,.calendar-weekdays,.learning-course-intro,.learning-rail,.learning-reading,.learning-resources,.preparation-lesson){border-color:var(--theme-line)}
- html[data-lms-theme=dark] :is(.today-class-row,.upcoming-row,.class-tab-list button){color:var(--theme-text)}
- html[data-lms-theme=dark] :is(.today-class-row:hover,.upcoming-row:hover,.class-tab-list button:hover,.learning-step:hover){background:#17283b}
+ html[data-lms-theme=dark] :is(.today-class-row,.today-review-row,.upcoming-row,.unit-overview-row,.overview-lesson,.student-table :is(th,td),.calendar-day,.calendar-weekdays,.learning-course-intro,.learning-rail,.learning-reading,.learning-resources,.preparation-lesson){border-color:var(--theme-line)}
+ html[data-lms-theme=dark] :is(.today-class-row,.upcoming-row){color:var(--theme-text)}
+ html[data-lms-theme=dark] :is(.today-class-row:hover,.upcoming-row:hover,.learning-step:hover){background:#17283b}
  html[data-lms-theme=dark] :is(.workspace-switch,.assessment-views,.educade-mode-switch,.calendar-weekdays,.student-table thead th,.course-assistant,.planner-intro,.quiz-ai-tools,.transcript-summary-output,.standards-setting-row,.files-upload,.setup-calendar-days,.learning-activity-label,.learning-step-number,.connection-pill,.course-tag,.class-badge,.practice-banner){background:var(--theme-raised);border-color:var(--theme-line);color:var(--theme-muted)}
  html[data-lms-theme=dark] :is(.workspace-switch button,.assessment-views button,.assessment-domains button,.educade-mode-switch button){color:var(--theme-muted)}
  html[data-lms-theme=dark] :is(.workspace-switch button[aria-pressed=true],.assessment-views button[aria-pressed=true],.educade-mode-switch button[aria-pressed=true]){background:#30435c;border-color:#425b76;color:#f2f7ff;box-shadow:0 1px 5px #0003}
- html[data-lms-theme=dark] :is(.class-tab-list button[aria-selected=true],.learning-step[aria-current=step]){background:#163c35;color:#94e6cf;border-color:#427f70}
+ html[data-lms-theme=dark] .learning-step[aria-current=step]{background:#163c35;color:#94e6cf;border-color:#427f70}
  html[data-lms-theme=dark] :is(.class-setup,.class-files,.assessment-settings,.course-planner,.schedule-picker,.schedule-wheel-panel){color:var(--theme-text)}
  html[data-lms-theme=dark] :is(.class-setup p,.class-files p,.assessment-settings p,.setup-calendar-day,.plan-lesson p,.preparation-lesson small){color:var(--theme-muted)}
  html[data-lms-theme=dark] :is(.schedule-picker,.schedule-wheel-panel,.feedback-student,.timeline-student-assessment,.student-slot,.quiz-choice,.quiz-review-options>div){background:var(--theme-inset);border-color:var(--theme-line);color:var(--theme-text)}

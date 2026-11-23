@@ -25,9 +25,9 @@ test('teacher builds, pastes, saves, reopens and reuses a course overview on des
     return route.fulfill({ status: 404, json: {} });
   });
   try {
-    await page.goto('http://127.0.0.1:8788/teacher.html?view=classes');
+    await page.goto((process.env.INKWIRE_TEST_BASE_URL||'http://127.0.0.1:8788')+'/teacher.html?view=classes');
     await page.locator('#selected-class').selectOption(first);
-    await page.getByRole('tab', {name:'Course overview',exact:true}).click();
+    await page.getByRole('tab', {name:'Class dashboard',exact:true}).click();
     await openPlanner(page);
     assert.equal(await page.locator('[data-plan-lesson]').count(), 15);
     assert.match(await page.locator('#course-summary').innerText(), /30 teaching hours/);
@@ -44,7 +44,7 @@ test('teacher builds, pastes, saves, reopens and reuses a course overview on des
     await page.getByRole('tab',{name:'Students',exact:true}).click();
     await page.reload();
     await page.locator('#selected-class').selectOption(first);
-    await page.getByRole('tab', {name:'Course overview',exact:true}).click();
+    await page.getByRole('tab', {name:'Class dashboard',exact:true}).click();
     await openPlanner(page);
     assert.equal(await page.locator('#lesson-0-reading').inputValue(), 'The Hobbit, chapter 1');
     await page.setViewportSize({ width: 1440, height: 1000 });
@@ -52,7 +52,7 @@ test('teacher builds, pastes, saves, reopens and reuses a course overview on des
     await page.locator('.course-planner').screenshot({ path: '/tmp/inkwire-course-weeks.png' });
     await page.getByRole('tab',{name:'Students',exact:true}).click();
     await page.locator('#selected-class').selectOption(second);
-    await page.getByRole('tab', {name:'Course overview',exact:true}).click();
+    await page.getByRole('tab', {name:'Class dashboard',exact:true}).click();
     await openPlanner(page);
     await page.getByText('Copy from another class', { exact: true }).click();
     await page.locator('#copy-course').selectOption(first);
@@ -101,9 +101,9 @@ test('custom timetable, primary sections and prepared course files retain their 
     return route.fulfill({ status:404,json:{} });
   });
   try {
-    await page.goto('http://127.0.0.1:8788/teacher.html?view=classes');
+    await page.goto((process.env.INKWIRE_TEST_BASE_URL||'http://127.0.0.1:8788')+'/teacher.html?view=classes');
     await page.locator('#selected-class').selectOption(first);
-    await page.getByRole('tab', {name:'Course overview',exact:true}).click();
+    await page.getByRole('tab', {name:'Class dashboard',exact:true}).click();
     await openPlanner(page);
     await page.locator('#course-format').selectOption('custom');
     await page.locator('#course-weeks').fill('13'); await page.locator('#course-frequency').fill('3');
