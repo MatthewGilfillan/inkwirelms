@@ -91,6 +91,32 @@ test('editing one published rating preserves private drafts and the rest of the 
  }finally{Date.now=clock;global.fetch=fetch;f.db.close();}
 });
 
+test('a summary-only publish and correction cannot publish private student assessment drafts',async()=>{
+ const f=await fixture(),clock=Date.now,fetch=global.fetch;
+ Date.now=()=>end;
+ global.fetch=async()=>provider({...generated,students:[]});
+ const route='lessons/legacy-1';
+ try{
+  const saved=await(await f.request(route,f.body('save'))).json();
+  const publish={...f.body('publish',saved.revision),summaryOnly:true,teacherSpeaker:draft.teacherSpeaker,speakers:draft.assessments.map(({learnerId,speaker})=>({learnerId,speaker}))};
+  delete publish.draft;
+  const response=await f.request(route,publish);assert.equal(response.status,200,await response.clone().text());
+  const summary=await response.json();
+  assert.deepEqual(summary.draft,saved.draft);
+  assert.deepEqual(summary.published.students,{});
+  assert.equal(summary.published.homework,generated.homework.text);
+  const assessments=await(await f.request(route,f.body('publish-assessment',summary.revision))).json();
+  const privateChange=f.body('save',assessments.revision);
+  privateChange.draft.assessments[0].ratings.attitude=2;
+  const updated=await(await f.request(route,privateChange)).json();
+  const correction=await f.request(route,{action:'correct',summaryOnly:true,revision:updated.revision,courseRevision:1,summary:'We reviewed allegory.',homework:''});
+  assert.equal(correction.status,200,await correction.clone().text());
+  const corrected=await correction.json();
+  assert.equal(corrected.published.students.a.ratings.attitude,5);
+  assert.equal(corrected.draft.assessments[0].ratings.attitude,2);
+ }finally{Date.now=clock;global.fetch=fetch;f.db.close();}
+});
+
 test('Beijing end time is enforced on server at the exact boundary, with auth, origin and complete ratings',async()=>{
  const f=await fixture(),clock=Date.now,fetch=global.fetch;let calls=0;global.fetch=async()=>{calls++;return provider();};
  try{

@@ -2,6 +2,7 @@ import {timelineState} from './timeline-model.mjs?v=20261123-zoom-join';
 import {api,escape} from './workspace-shared.js';
 import {renderSummary} from './summary-format.mjs';
 import {zoomURL} from './zoom-model.mjs';
+import {createLessonTranscriptArchive} from './lesson-transcript-archive.js?v=20261123-feedback-dialogs';
 const recapLabel={waiting:'Waiting for the lesson transcript',ready:'Class Summary',needs_attention:'Transcript processing needs teacher attention'};
 const quizLabel={waiting:'A quiz draft will be prepared after this lesson.',draft_ready:'Next-lesson quiz draft ready. Review and assign it from the next lesson’s quiz panel.',kept_existing:'Your existing next-lesson quiz or draft was kept.',no_next_lesson:'No next lesson is scheduled for a quiz draft.',no_upcoming_lesson:'The next lesson has already started or needs a valid future date.',needs_attention:'The quiz draft needs attention. Retry processing or use the quiz builder.'};
 const weekdayNames=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
@@ -28,8 +29,8 @@ function zoomAction(meeting,lesson={},teacher=false,now=Date.now()){
  const tone=timelineState(lesson,now).tone;
  if(tone==='cancelled')return '<span class="planner-hint">Lesson cancelled</span>';
  if(tone==='past'||meeting?.state==='ended'){
-  const watch=recordingAction(meeting?.recordingURL);
-  return teacher?watch:watch+`<button type="button" class="teacher-button secondary zoom-review-action" data-zoom-review>${filmIcon}Recording &amp; recap${transcriptIcon}</button>`;
+  const review=`<button type="button" class="teacher-button secondary zoom-review-action" data-zoom-review>${filmIcon}${teacher?'Recording &amp; transcripts':'Recording &amp; recap'}${transcriptIcon}</button>`;
+  return teacher?review:recordingAction(meeting?.recordingURL)+review;
  }
  return meeting?.meetingId&&meeting.joinURL?`<a class="teacher-button zoom-join-action" href="${escape(meeting.joinURL)}" target="_blank" rel="noopener noreferrer">${zoomIcon}Join Meeting</a>`:'<span class="planner-hint">No meeting added</span>';
 }
@@ -51,7 +52,7 @@ export function mountZoomMeeting({root,classId,lesson,teacher=false,compact=fals
   currentMeeting=meeting;lastAction=zoomAction(meeting,lesson,teacher);
   if(compact){
    const joined=meeting?.meetingId;
-   root.innerHTML=`<div class="timeline-zoom-bar"><h4>Zoom lesson</h4><div class="zoom-action-group" data-zoom-actions>${lastAction}</div><details class="timeline-meeting-details"><summary>Meeting details</summary><div>${joined?`<p>Meeting ID: <strong>${escape(meeting.meetingId)}</strong>${meeting.passcode?' · Passcode: <strong>'+escape(meeting.passcode)+'</strong>':''}</p>${meeting.inherited?`<p class="planner-hint">${weekdayNames[meeting.weekday]} class meeting</p>`:''}`:''}${meeting?.autoRecap?`<p class="planner-hint">${escape(recapLabel[meeting.recapStatus]||'Preparing class recap')}</p>`:''}${meeting?.autoQuiz?`<p class="planner-hint">${escape(quizLabel[meeting.quizStatus]||quizLabel.waiting)}</p>`:''}<div data-zoom-settings-action></div></div></details></div>${meeting?.recapSummary?'<details class="timeline-details"><summary>Class Summary</summary><div data-zoom-recap></div></details>':''}`;
+   root.innerHTML=`<div class="timeline-zoom-bar"><h4>Zoom lesson</h4><details class="timeline-meeting-details"><summary>Meeting details</summary><div>${joined?`<p>Meeting ID: <strong>${escape(meeting.meetingId)}</strong>${meeting.passcode?' · Passcode: <strong>'+escape(meeting.passcode)+'</strong>':''}</p>${meeting.inherited?`<p class="planner-hint">${weekdayNames[meeting.weekday]} class meeting</p>`:''}`:''}${meeting?.autoRecap?`<p class="planner-hint">${escape(recapLabel[meeting.recapStatus]||'Preparing class recap')}</p>`:''}${meeting?.autoQuiz?`<p class="planner-hint">${escape(quizLabel[meeting.quizStatus]||quizLabel.waiting)}</p>`:''}<div data-zoom-settings-action></div></div></details><div class="zoom-action-group" data-zoom-actions>${lastAction}</div></div>${meeting?.recapSummary?'<details class="timeline-details"><summary>Class Summary</summary><div data-zoom-recap></div></details>':''}`;
   }else root.innerHTML='<h4>Zoom meeting</h4>'+zoomMeetingHTML(meeting,lesson,teacher);
   if(teacher&&meeting?.zoomDisconnected){
    const notice=document.createElement('p');notice.className='planner-hint';notice.textContent='Zoom disconnected. Reconnect the host account in Meeting settings to resume automatic summaries.';root.prepend(notice);
@@ -62,12 +63,19 @@ export function mountZoomMeeting({root,classId,lesson,teacher=false,compact=fals
  }
  render(lesson.zoom);
  async function openReview(trigger){
-  const dialog=document.createElement('dialog');dialog.className='teacher-dialog zoom-review';dialog.setAttribute('aria-label','Recording and recap');dialog.innerHTML='<h2>Lesson recording</h2><p role="status">Checking availability…</p>';document.body.append(dialog);dialog.showModal();dialog.addEventListener('close',()=>{dialog.remove();if(trigger.isConnected)trigger.focus();});
+  const title=teacher?'Recording & transcripts':'Recording and recap';
+  const dialog=document.createElement('dialog');dialog.className='teacher-dialog zoom-review';dialog.setAttribute('aria-label',title);dialog.innerHTML='<h2>Lesson recording</h2><p role="status">Checking availability…</p>';document.body.append(dialog);dialog.showModal();dialog.addEventListener('close',()=>{dialog.remove();if(trigger.isConnected)trigger.focus();});
   try{
-   const state=await api(path),meeting=state.meeting;
-   if(!dialog.isConnected)return;
-   dialog.innerHTML=`<button type="button" class="teacher-close" aria-label="Close lesson recording">×</button><h2>Recording &amp; recap</h2><p class="planner-hint">${escape(lesson.title||'Completed lesson')}</p><section><h3>Recording</h3><div>${recordingAction(meeting?.recordingURL)||'No recording is available for this lesson yet.'}</div></section>${meeting?.recapSummary?'<section><h3>Class Summary</h3><div data-review-recap></div></section>':''}`;
-   if(meeting?.recapSummary)renderSummary(dialog.querySelector('[data-review-recap]'),meeting.recapSummary);
+   const feedbackPath=`/api/lesson-feedback/classes/${classId}/lessons/${lesson.id}`;
+   const [state,feedback]=await Promise.all([api(path),teacher?api(feedbackPath).catch(()=>null):null]);
+   if(!dialog.open)return;
+   const meeting=state.meeting;
+   dialog.innerHTML=`<button type="button" class="teacher-close" aria-label="Close lesson recording">×</button><h2>${escape(teacher?title:'Recording & recap')}</h2><p class="planner-hint">${escape(lesson.title||'Completed lesson')}</p><section><h3>Recording</h3><div>${recordingAction(meeting?.recordingURL)||'No recording is available for this lesson yet.'}</div></section>${teacher?'<section class="lesson-transcript-archive" data-review-transcript></section>':meeting?.recapSummary?'<section><h3>Class Summary</h3><div data-review-recap></div></section>':''}`;
+   if(teacher){
+    const archive=createLessonTranscriptArchive({root:dialog.querySelector('[data-review-transcript]')});
+    archive.open({saved:feedback?.transcript,zoom:state,zoomPath:path,checkedZoom:true});
+    dialog.addEventListener('close',archive.clear,{once:true});
+   }else if(meeting?.recapSummary)renderSummary(dialog.querySelector('[data-review-recap]'),meeting.recapSummary);
    dialog.querySelector('.teacher-close').onclick=()=>dialog.close();
   }catch(error){if(dialog.isConnected){dialog.innerHTML='<button type="button" class="teacher-close" aria-label="Close lesson recording">×</button><h2>Lesson recording</h2><p role="status"></p>';dialog.querySelector('[role=status]').textContent=error.message;dialog.querySelector('.teacher-close').onclick=()=>dialog.close();}}
  }

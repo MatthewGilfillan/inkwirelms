@@ -13,11 +13,12 @@ test('teacher adds Zoom details and student sees join details without teacher se
   const student=await pageFor('student'),link=student.getByRole('link',{name:'Join Meeting'});assert.match(await link.getAttribute('href'),/12345678901/);assert.equal(await link.getAttribute('target'),'_blank');assert.match(await student.locator('#zoom').innerText(),/read123/);assert.equal(await student.getByRole('button',{name:'Meeting settings'}).count(),0);assert.equal(await student.getByRole('button',{name:'Connect Zoom',exact:true}).count(),0);assert.deepEqual(errors,[]);await teacher.screenshot({path:'/tmp/inkwire-zoom-timeline.png'});
   f.db.prepare("UPDATE zoom_lessons SET connection_user_id='teacher',meeting_uuid='test-instance',meeting_state='ended',auto_recap=1,recap_status='ready',recap_summary='AI draft for correction' WHERE class_id=?").run(f.classId);await teacher.reload();await teacher.getByRole('button',{name:'Meeting settings',exact:true}).click();const edit=teacher.getByRole('dialog',{name:'Zoom meeting settings'});await edit.getByText('Correct the Class Summary',{exact:true}).click();await edit.locator('[name=summary]').fill('We compared the characters and supported our ideas with evidence.');await edit.getByRole('button',{name:'Save corrected recap',exact:true}).click();await edit.waitFor({state:'detached'});await student.reload();await student.getByText('Class Summary',{exact:true}).last().click();await student.getByText('We compared the characters and supported our ideas with evidence.',{exact:true}).waitFor();
   assert.equal(await teacher.getByRole('link',{name:'Join Meeting',exact:true}).count(),0);
-  assert.equal(await teacher.locator('[data-zoom-review]').count(),0);
+  assert.equal(await teacher.locator('[data-zoom-review]').count(),1);
   assert.equal(await teacher.getByRole('link',{name:'Watch Zoom recording',exact:true}).count(),0);
   f.db.prepare("UPDATE zoom_lessons SET recording_url=? WHERE class_id=?").run('https://zoom.us/rec/share/class-review',f.classId);
   await teacher.reload();
-  const watch=teacher.locator('#zoom').getByRole('link',{name:'Watch Zoom recording'});
+  await teacher.getByRole('button',{name:'Recording & transcripts',exact:true}).click();
+  const watch=teacher.getByRole('dialog',{name:'Recording & transcripts'}).getByRole('link',{name:'Watch Zoom recording'});
   await watch.waitFor();
   assert.equal(await watch.getAttribute('href'),'https://zoom.us/rec/share/class-review');
   await student.reload();

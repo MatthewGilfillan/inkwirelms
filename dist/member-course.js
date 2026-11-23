@@ -2,8 +2,8 @@ import {LIVE_TEACHING} from './product.mjs';
 import {applyClassPalette} from './class-palettes.mjs';
 import {timelineState,focusedTimeline} from './timeline-model.mjs?v=20261123-zoom-join';
 import {lessonSessionControls} from './lesson-session.js';
-import {teacherLessonHTML,boardEvidenceHTML,openEvidencePreview} from './timeline-view.js?v=20261123-feedback-cleanup';
-import {mountZoomMeeting,openWeeklyZoom} from './zoom-meetings.js?v=20261123-feedback-cleanup';
+import {teacherLessonHTML,boardEvidenceHTML,openEvidencePreview} from './timeline-view.js?v=20261123-feedback-dialogs';
+import {mountZoomMeeting,openWeeklyZoom} from './zoom-meetings.js?v=20261123-feedback-dialogs';
 import {renderPublishedGrades} from './gradebook.js?v=20261110-gradebook';
 import {createAssignments} from './assignments-workspace.js?v=20261123-class-transcripts';
 import {createLessonQuiz} from './lesson-quiz.js?v=20261123-question-types';
@@ -12,7 +12,7 @@ import {editLessonRatings} from './lesson-rating-editor.js?v=20261123-edit-ratin
 import {api,escape} from './workspace-shared.js';
 import {renderLessonReport} from './lesson-feedback-view.js?v=20261103-skin';
 import {renderSummary} from './summary-format.mjs';
-import {createLessonFeedback} from './lesson-feedback.js?v=20261123-feedback-cleanup';
+import {createLessonFeedback} from './lesson-feedback.js?v=20261123-feedback-dialogs';
 import {learningWorkspace} from './learning-workspace.js?v=20261108-segments';
 
 export function createMemberCourse({teacher=false,parent=false,root=null,onEditLesson,onOpenAssignment}={}) {
@@ -75,11 +75,14 @@ export function createMemberCourse({teacher=false,parent=false,root=null,onEditL
     let next=Infinity;
     for(const lesson of data.course.lessons){
       const button=$(`[data-timeline-feedback="${CSS.escape(lesson.id)}"]`);
+      const recap=$(`[data-timeline-recap="${CSS.escape(lesson.id)}"]`);
       const start=lesson.startsAt??lesson.endsAt;
       button.disabled=!lesson.session && (start==null || start>now);
       button.title=lesson.status==='cancelled'?'Cancelled lessons do not accept feedback.'
         :start==null?'Set a date and time in Edit course overview.'
         :button.disabled?'Available from the start of class.':'Open lesson feedback';
+      recap.disabled=lesson.session?lesson.session.phase!=='ended':lesson.endsAt==null || lesson.endsAt>now;
+      recap.title=recap.disabled?'Transcript and summary tools open after class.':'Open transcript and summary';
       for(const boundary of [start,lesson.endsAt])if(Number.isFinite(boundary)&&boundary>now)next=Math.min(next,boundary-now);
     }
     if(Number.isFinite(next))timer=setTimeout(updateButtons,Math.min(next+10,2147483647));
@@ -180,7 +183,10 @@ export function createMemberCourse({teacher=false,parent=false,root=null,onEditL
   $('[data-timeline-weekly-zoom]').onclick=()=>{const settings=$('.timeline-header-settings');settings.open=false;settings.querySelector('summary').focus({preventScroll:true});openWeeklyZoom({classId,onChanged:load,onError:status});};
   dialog.addEventListener('click',event=>{const settings=$('.timeline-header-settings');if(settings.open&&!settings.contains(event.target))settings.open=false;});
   dialog.addEventListener('keydown',event=>{const settings=$('.timeline-header-settings');if(event.key==='Escape'&&settings.open){event.preventDefault();event.stopPropagation();settings.open=false;settings.querySelector('summary').focus({preventScroll:true});}});
-  dialog.addEventListener('click',event=>{const button=event.target.closest('[data-timeline-feedback]');if(button && !button.disabled)feedback.open(classId,button.dataset.timelineFeedback,button);});
+  dialog.addEventListener('click',event=>{
+    const button=event.target.closest('[data-timeline-feedback],[data-timeline-recap]');
+    if(button && !button.disabled)feedback.open(classId,button.dataset.timelineFeedback||button.dataset.timelineRecap,button,{mode:button.hasAttribute('data-timeline-recap')?'transcript':'assessment'});
+  });
   dialog.addEventListener('click',event=>{
     const button=event.target.closest('[data-edit-lesson-ratings]');
     if(button)editLessonRatings({classId,lessonId:button.closest('[data-timeline-lesson]').dataset.timelineLesson,learnerId:button.dataset.editLessonRatings,button});
@@ -210,10 +216,11 @@ export function createMemberCourse({teacher=false,parent=false,root=null,onEditL
     const restoreFocus=isOpen() && dialog.contains(document.activeElement);
     await load();
     if(restoreFocus && isOpen()){
-      const {lessonId,learnerId}=event.detail;
+      const {lessonId,learnerId,mode}=event.detail;
       const editor=learnerId?$(`[data-timeline-lesson="${CSS.escape(lessonId)}"] [data-edit-lesson-ratings="${CSS.escape(learnerId)}"]`):null;
       if(editor)editor.closest('details').open=true;
-      (editor||$(`[data-timeline-feedback="${CSS.escape(lessonId)}"]`))?.focus({preventScroll:true});
+      const action=mode==='transcript'?'data-timeline-recap':'data-timeline-feedback';
+      (editor||$(`[${action}="${CSS.escape(lessonId)}"]`))?.focus({preventScroll:true});
     }
   });
   return {async open(id,learnerId,button,{demo=false}={}){

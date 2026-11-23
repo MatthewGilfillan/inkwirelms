@@ -1,5 +1,7 @@
 import {api} from './workspace-shared.js';
 
+let previewCount=0;
+
 export async function encodeTranscriptFile(file) {
   if (!file || file.size < 30 || file.size > 524288) throw Error('Choose a transcript between 30 bytes and 512 KiB.');
   const encoded = await new Promise((resolve, reject) => {
@@ -12,21 +14,23 @@ export async function encodeTranscriptFile(file) {
 }
 
 export function createLessonTranscriptArchive({root, fileInput, uploadButton}) {
+  const canSave=Boolean(fileInput&&uploadButton);
+  const previewId='lesson-transcript-text-'+(++previewCount);
   root.innerHTML = `
     <h3>Class transcript</h3>
     <p data-transcript-file></p>
     <div class="teacher-actions">
       <button type="button" class="teacher-button secondary" data-transcript-zoom hidden>Save Zoom transcript</button>
-      <button type="button" class="teacher-button secondary" data-transcript-view hidden aria-expanded="false" aria-controls="saved-transcript-text">View transcript</button>
+      <button type="button" class="teacher-button secondary" data-transcript-view hidden aria-expanded="false" aria-controls="${previewId}">View transcript</button>
       <a class="teacher-button secondary" data-transcript-download hidden download>Download transcript</a>
     </div>
     <p data-transcript-message role="status"></p>
-    <pre id="saved-transcript-text" hidden></pre>`;
+    <pre id="${previewId}" hidden></pre>`;
   const fileName = root.querySelector('[data-transcript-file]');
   const zoomButton = root.querySelector('[data-transcript-zoom]');
   const viewButton = root.querySelector('[data-transcript-view]');
   const download = root.querySelector('[data-transcript-download]');
-  const preview = root.querySelector('#saved-transcript-text');
+  const preview = root.querySelector('#'+previewId);
   const status = root.querySelector('[data-transcript-message]');
   let state = null;
   let generation = 0;
@@ -35,17 +39,21 @@ export function createLessonTranscriptArchive({root, fileInput, uploadButton}) {
   function render() {
     const saved = state?.saved;
     const canReadZoom = Boolean(state?.zoom?.meeting?.canReadTranscript);
-    fileName.textContent = saved ? saved.filename + ' · Class files → Class transcripts' : 'Save a teacher-only copy in Class files → Class transcripts.';
-    zoomButton.hidden = !canReadZoom || Boolean(saved);
+    fileName.textContent = saved ? saved.filename + ' · Class files → Class transcripts'
+      : canSave ? 'Save a teacher-only copy in Class files → Class transcripts.'
+      : canReadZoom ? 'Zoom transcript' : 'No transcript is available for this lesson yet.';
+    zoomButton.hidden = !canSave || !canReadZoom || Boolean(saved);
     viewButton.hidden = !saved && !canReadZoom;
     viewButton.textContent = preview.hidden ? (saved ? 'View transcript' : 'View Zoom transcript') : 'Hide transcript';
     viewButton.setAttribute('aria-expanded', String(!preview.hidden));
     download.hidden = !saved;
     if (saved) download.href = saved.downloadURL;
     else download.removeAttribute('href');
-    uploadButton.hidden = Boolean(saved);
     zoomButton.disabled = viewButton.disabled = busy;
-    uploadButton.disabled = busy || !state || !fileInput.files.length;
+    if(canSave){
+      uploadButton.hidden = Boolean(saved);
+      uploadButton.disabled = busy || !state || !fileInput.files.length;
+    }
   }
 
   function clear() {
@@ -96,7 +104,7 @@ export function createLessonTranscriptArchive({root, fileInput, uploadButton}) {
     if (live()) saved(result);
   });
 
-  uploadButton.onclick = () => run(async (context, live) => {
+  if(canSave)uploadButton.onclick = () => run(async (context, live) => {
     const file = await encodeTranscriptFile(fileInput.files[0]);
     if (!live()) return;
     status.textContent = 'Saving transcript…';
@@ -127,7 +135,7 @@ export function createLessonTranscriptArchive({root, fileInput, uploadButton}) {
     preview.hidden = false;
     status.textContent = '';
   });
-  fileInput.addEventListener('change', render);
+  fileInput?.addEventListener('change', render);
   clear();
   return {clear, checkZoom, open(context) { clear(); state = context; render(); }};
 }

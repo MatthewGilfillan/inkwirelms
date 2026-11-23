@@ -21,6 +21,7 @@ export function teacherLessonHTML(lesson,course,{classId,editable=false}={}){
       <div class="timeline-actions"><div class="timeline-actions-main">
         <button type="button" class="teacher-button secondary" data-timeline-feedback="${escape(lesson.id)}" disabled>Lesson feedback</button>
         <a class="teacher-button secondary timeline-quiz-action" href="${escape(standardsURL)}">Assess activity / standards</a>
+        <button type="button" class="teacher-button secondary" data-timeline-recap="${escape(lesson.id)}" disabled>Transcript &amp; summary</button>
         ${editable?`<button type="button" class="teacher-button secondary timeline-edit" data-timeline-edit="${lesson.number-1}">Reschedule / cancel</button>`:''}
       </div></div>
       <div data-timeline-meeting></div>

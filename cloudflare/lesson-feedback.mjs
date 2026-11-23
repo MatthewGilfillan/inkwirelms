@@ -87,7 +87,7 @@ export async function handleLessonFeedback(request,env,user,helpers) {
   if(request.method!=='POST')return fail('Use GET or POST.',405);
   if(request.headers.get('Origin')!==env.APP_ORIGIN || request.headers.get('Sec-Fetch-Site')==='cross-site')return fail('Invalid origin.',403,'INVALID_ORIGIN');
 
-  let input,draft,file;
+  let input,draft,file,summaryOnly,summaryDraft;
   try {
     input=await readJSON(request,770000);
     if(input.action==='update-ratings'){
@@ -128,15 +128,21 @@ export async function handleLessonFeedback(request,env,user,helpers) {
     if(!['save','publish','publish-assessment','correct'].includes(input.action) || !Number.isInteger(input.revision) || input.revision<0 || input.courseRevision!==classroom.revision)throw Error('The course changed. Close and reopen Lesson feedback.');
     if(!session&&(startsAt===null||Date.now()<startsAt))return fail('Student assessment opens at the start of this lesson. Save a valid date and time first.',409,'LESSON_NOT_STARTED');
     if(['publish','correct'].includes(input.action)&&(session?session.phase!=='ended':endsAt===null||Date.now()<endsAt))return fail('Transcript recaps open after this lesson ends. You can save or publish student assessments during class.',409,'LESSON_NOT_ENDED');
-    draft=validateAssessment(input.draft,roster,false);
+    summaryOnly=input.summaryOnly===true&&['publish','correct'].includes(input.action);
+    draft=summaryOnly?(state.draft||{teacherSpeaker:'',assessments:[]}):validateAssessment(input.draft,roster,false);
     if(input.action==='publish-assessment'){if(!draft.assessments.length)throw Error('Add students before publishing assessments.');if(!/^[a-f0-9-]{36}$/.test(input.requestId||''))throw Error('Reload the assessment before publishing.');}
     if(input.action==='publish'){
-      if(!draft.assessments.length)throw Error('Add students to this class before publishing feedback.');
+      if(summaryOnly){
+        if(!Array.isArray(input.speakers))throw Error('Check the transcript speaker labels.');
+        summaryDraft=validateAssessment({teacherSpeaker:input.teacherSpeaker,assessments:input.speakers.map(({learnerId,speaker})=>({
+          learnerId,speaker,parentNote:'',attendance:state.published?.students?.[learnerId]?.attendance==='present'?'present':'absent'
+        }))},roster,false);
+      }else if(!draft.assessments.length)throw Error('Add students to this class before publishing feedback.');
       file=validateTranscript(input);
       if(!/^[a-f0-9-]{36}$/.test(input.requestId || ''))throw Error('Reload the feedback form before publishing.');
     }
     if(input.action==='correct' && (!state.published || typeof input.summary!=='string' || !input.summary.trim() || input.summary.length>14000 || typeof input.homework!=='string' || input.homework.length>4000))throw Error('Check the summary and homework corrections.');
-    if(input.action==='correct' && input.extras!==undefined){
+    if(input.action==='correct' && !summaryOnly && input.extras!==undefined){
       if(!Array.isArray(input.extras) || input.extras.length!==roster.length || new Set(input.extras.map(x=>x.learnerId)).size!==roster.length || input.extras.some(x=>!roster.some(s=>s.id===x.learnerId) || typeof x.quote!=='string' || x.quote.length>500 || typeof x.parentComment!=='string' || x.parentComment.length>1500))throw Error('Check each student’s quote and parent note.');
     }
   }catch(error){return fail(error.message==='BODY_TOO_LARGE'?'Choose a transcript smaller than 512 KiB.':error.message,400,'INVALID_INPUT');}
@@ -159,10 +165,20 @@ export async function handleLessonFeedback(request,env,user,helpers) {
     }else if(input.action==='publish'){
       if(!await reserveRequest(env,user.id))throw Error('AI request limit reached. Your ratings are saved. Allow one minute between requests; up to 5 requests per teacher per UTC day.');
       const next=input.draftNextQuiz===true && nextLesson?quizContext(course,nextLesson.lesson):null;
-      const result=await generateLessonFeedback(env,file,draft,roster,lesson,next,!lesson.goal?.trim());
+      const result=await generateLessonFeedback(env,file,summaryDraft||draft,roster,lesson,next,!lesson.goal?.trim());
       nextDraft=result.nextQuiz;nextDraftNote=result.nextQuizNote || '';
       if(next && !nextDraft && !nextDraftNote)nextDraftNote='No next-lesson quiz was drafted: the transcript did not provide enough reliable source material.';
-      report={summary:result.summary,homework:result.homework,learningGoals:result.learningGoals || state.published?.learningGoals || '',students:personal(draft,result.extras,roster),provider:result.provider,model:result.model,requestId:result.requestId,requestToken:token};
+      const students=summaryOnly?{...state.published?.students}:personal(draft,result.extras,roster);
+      if(summaryOnly)for(const [id,student] of Object.entries(students)){
+        if(result.extras[id]?.quote)students[id]={...student,quote:result.extras[id].quote};
+      }
+      report={...(summaryOnly?state.published:{}),summary:result.summary,homework:result.homework,learningGoals:result.learningGoals || state.published?.learningGoals || '',students,provider:result.provider,model:result.model,requestId:result.requestId,requestToken:token};
+      if(summaryOnly)report.transcriptSpeakers={
+        teacherSpeaker:summaryDraft.teacherSpeaker,
+        assessments:summaryDraft.assessments.map(({learnerId,speaker})=>({learnerId,speaker}))
+      };
+    }else if(summaryOnly){
+      report={...state.published,summary:formatSummaryText(input.summary),homework:input.homework.trim()};
     }else{
       const extras=input.extras?Object.fromEntries(input.extras.map(x=>[x.learnerId,{quote:x.quote.trim() || null,parentComment:x.parentComment.trim() || null}])):state.published.students;
       const corrected=input.extras?{...draft,assessments:draft.assessments.map(a=>({...a,parentNote:extras[a.learnerId].parentComment || ''}))}:draft;

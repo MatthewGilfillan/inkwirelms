@@ -8,7 +8,7 @@ import {courseOverviewHTML,courseIcon} from './course-overview.js?v=20261123-cla
 import {createLessonQuiz} from './lesson-quiz.js?v=20261123-question-types';
 import {createCourseSchedule} from './course-schedule.js';
 import {lessonTiming,billingSchedule,applySchedule} from './schedule-model.mjs';
-import {createLessonFeedback} from './lesson-feedback.js?v=20261123-feedback-cleanup';
+import {createLessonFeedback} from './lesson-feedback.js?v=20261123-feedback-dialogs';
 import {lessonKey,lessonEnd,lessonStart} from './lesson-feedback-model.mjs';
 import { formats, useFormat } from './course-formats.mjs';
 import { api, escape } from './workspace-shared.js';
@@ -143,7 +143,7 @@ export function createCoursePlanner({ list, getClasses, status, problem, onSaved
   $('[data-course-overview]').addEventListener('click',event=>{
     const edit=event.target.closest('[data-overview-edit]');if(edit){editPlan(Number(edit.dataset.overviewEdit));return;}
     const quiz=event.target.closest('[data-overview-quiz]');if(quiz && !quiz.disabled)createLessonQuiz().open(currentId,quiz.dataset.overviewQuiz,quiz);
-    const recap=event.target.closest('[data-feedback-open]');if(recap && !recap.disabled)feedback.open(currentId,recap.dataset.feedbackOpen,recap,{tab:recap.dataset.feedbackMode==='transcript'?'transcript':'assessment'});
+    const recap=event.target.closest('[data-feedback-open]');if(recap && !recap.disabled)feedback.open(currentId,recap.dataset.feedbackOpen,recap,{mode:recap.dataset.feedbackMode==='transcript'?'transcript':'assessment'});
   });
   document.addEventListener('inkwire:quiz-changed',event=>{if(event.detail.classId===currentId)loadQuizStates();});
   function settings() {
@@ -189,7 +189,7 @@ export function createCoursePlanner({ list, getClasses, status, problem, onSaved
     const i=Number(button.dataset.cancelLesson);course=currentDraft();course.lessons[i].status=course.lessons[i].status==='cancelled'?'scheduled':'cancelled';course.lessons[i].chargeCancelled=false;
     renderLessons();$(`[data-plan-lesson="${i}"]`).open=true;setDirty();
   });
-  $('#course-lessons').addEventListener('click',event=>{const button=event.target.closest('[data-feedback-open]');if(button && !button.disabled){event.preventDefault();feedback.open(currentId,button.dataset.feedbackOpen,button,{tab:button.dataset.feedbackMode==='transcript'?'transcript':'assessment'});}});
+  $('#course-lessons').addEventListener('click',event=>{const button=event.target.closest('[data-feedback-open]');if(button && !button.disabled){event.preventDefault();feedback.open(currentId,button.dataset.feedbackOpen,button,{mode:button.dataset.feedbackMode==='transcript'?'transcript':'assessment'});}});
   document.addEventListener('visibilitychange',()=>{if(isOpen())updateFeedbackButtons();});
   function fill(value) {
     course = structuredClone(value);assessmentSettings.fill(value.assessment);
