@@ -1,0 +1,83 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "inkwirelms-development",
+  "main": "cloudflare/worker.mjs",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": false,
+  "preview_urls": false,
+  "build": {
+    "command": "node scripts/build-worksheets.mjs"
+  },
+  "assets": {
+    "binding": "ASSETS",
+    "directory": "./dist",
+    "run_worker_first": [
+      "/api/*",
+      "/office-converter.html",
+      "/google-forms-connect*",
+      "/account",
+      "/account.html",
+      "/teacher*",
+      "/student*",
+      "/parent*",
+      "/admin",
+      "/admin/",
+      "/admin.html",
+      "/organisation",
+      "/organisation/",
+      "/organisation.html",
+      "/join",
+      "/join.html",
+      "/play",
+      "/play.html",
+      "/worksheets",
+      "/worksheets/",
+      "/worksheets.html",
+      "/assignment-page*",
+      "/board-embed*",
+      "/notebooks",
+      "/notebooks/",
+      "/notebooks.html",
+      "/profile",
+      "/profile/",
+      "/profile.html",
+      "/teaching-*",
+      "/small-whiteboard*"
+    ],
+    "not_found_handling": "404-page"
+  },
+  "vars": {
+    "APP_ORIGIN": "https://inkwirelms.example.invalid",
+    "ACCOUNT_EMAIL": "accounts@inkwirelms.example.invalid",
+    "ACCOUNTS_ENABLED": "false",
+    "ORGANISATIONS_ENABLED": "true",
+    "ZOOM_ENABLED": "false",
+    "OPENAI_PLANNING_ENABLED": "false"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "inkwirelms-development",
+      "database_id": "00000000-0000-0000-0000-000000000001",
+      "migrations_dir": "cloudflare/migrations"
+    }
+  ],
+  "limits": {
+    "cpu_ms": 1000
+  },
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "invocation_logs": false
+    }
+  },
+  "r2_buckets": [
+    {
+      "binding": "WORKSHEETS",
+      "bucket_name": "inkwirelms-development-files"
+    }
+  ]
+}

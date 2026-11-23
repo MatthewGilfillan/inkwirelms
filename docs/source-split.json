@@ -1,0 +1,8 @@
+{
+  "product": "Ink Wire LMS",
+  "live_teaching": false,
+  "baseline_commit": "eb75471",
+  "baseline_includes_uncommitted_changes": true,
+  "source_date": "2026-11-23",
+  "production_deployed": false
+}

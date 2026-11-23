@@ -1,0 +1,49 @@
+.overview-toolbar{display:flex;align-items:center;justify-content:flex-end;gap:12px;margin:0 0 28px}
+.course-planner .planner-checkbox[hidden]{display:none!important}
+.overview-toolbar .teacher-button{display:inline-flex;align-items:center;gap:9px}
+.course-icon{display:block;flex:none;width:24px;height:24px}
+.overview-intro{padding:10px 0 36px;border-bottom:1px solid var(--line,#dcdfea)}
+.overview-intro h3{font-size:clamp(24px,3vw,34px);line-height:1.35;margin:10px 0 14px;color:var(--brand-navy,#032b62)}
+.course-planner .overview-description{max-width:800px;white-space:pre-line;font-size:1rem!important}
+.course-overview-lessons{list-style:none;padding:0;margin:0}
+.overview-lesson{display:grid;grid-template-columns:60px minmax(0,1fr);column-gap:28px;padding:42px 0;border-bottom:1px solid var(--line,#dcdfea)}
+.overview-lesson:last-child{border-bottom:0}
+.overview-number{font-size:32px;line-height:1.35;font-weight:700;color:var(--brand-navy,#032b62);font-variant-numeric:tabular-nums}
+.overview-lesson-heading{display:flex;gap:18px;align-items:flex-start;justify-content:space-between}
+.overview-lesson-heading h3{font-size:clamp(21px,2.4vw,29px);font-weight:700;line-height:1.4;color:var(--brand-navy,#032b62);margin:0;overflow-wrap:anywhere}
+.overview-edit-icon{display:grid;place-items:center;flex:none;width:40px;height:40px;border:1px solid transparent;border-radius:8px;color:var(--brand-navy,#032b62);background:transparent;cursor:pointer}
+.overview-edit-icon:hover{background:var(--brand-lavender-soft,#f7eff7);border-color:var(--brand-lavender,#e9d7e9)}
+.course-planner .overview-section{margin:8px 0;color:var(--brand-body,#455c85);font-size:.8rem}
+.course-planner .overview-goal{margin:12px 0 0;max-width:800px;white-space:pre-line}
+.overview-activities{list-style:none;padding:0;margin:26px 0 0;display:grid;gap:21px}
+.overview-activity{display:flex;align-items:flex-start;gap:14px;color:var(--brand-navy,#032b62);font-size:1rem;line-height:1.65}
+.overview-activity>.course-icon{margin-top:2px}
+.overview-activity>div{min-width:0;overflow-wrap:anywhere}
+.overview-activity-label{font-weight:500}
+.course-planner .overview-activity p{margin:3px 0 0;white-space:pre-line;font-size:.88rem;color:var(--brand-body,#455c85)}
+.overview-item-meta{display:inline-block;margin-left:12px;font-size:.82rem;color:var(--brand-body,#455c85)}
+.overview-activity-link{border:0;padding:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;text-decoration:underline;text-decoration-color:transparent;text-underline-offset:4px}
+.overview-activity-link:hover:not(:disabled){text-decoration-color:currentColor}
+.overview-activity-link:disabled{color:#69778d;cursor:default}
+.overview-feedback .overview-item-meta{display:block;margin:3px 0 0;font-size:.75rem}
+.overview-cancelled{display:inline-block;margin-top:10px;font-size:.8rem;font-weight:600;background:#fce9e9;color:#8e3030;padding:3px 10px;border-radius:5px}
+.overview-lesson.is-cancelled h3{text-decoration:line-through;color:#647089}
+.overview-empty{text-align:center;padding:60px 24px 85px}
+.overview-empty>.course-icon{width:52px;height:52px;margin:0 auto 22px;color:var(--brand-navy,#032b62)}
+.overview-empty h3{font-size:1.4rem;color:var(--brand-navy,#032b62)}
+.overview-empty p{max-width:520px;margin-inline:auto}
+.visually-hidden{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media(max-width:640px){.overview-lesson{grid-template-columns:35px minmax(0,1fr);gap:12px;padding:30px 0}.overview-number{font-size:24px}.overview-lesson-heading{gap:6px}.overview-lesson-heading h3{font-size:20px}.overview-edit-icon{width:34px;height:36px}.overview-activity{font-size:.9rem;gap:11px}.overview-item-meta{display:block;margin:3px 0 0}.overview-activities{gap:20px}.overview-intro{padding-bottom:25px}.overview-toolbar{justify-content:flex-start;flex-wrap:wrap;margin-bottom:20px}}
+
+/* Private, resumable course preparation. */
+.course-preparation{border:1px solid #dce3eb;border-radius:16px;padding:clamp(18px,3vw,32px);background:#fff;margin:22px 0;color:var(--navy,#082f69)}
+.preparation-heading{display:flex;justify-content:space-between;gap:16px;align-items:center}.preparation-heading h3{margin:.3rem 0;font-size:1.5rem}
+.course-preparation label{display:block;margin:12px 0;font-weight:600}.course-preparation input,.course-preparation select,.course-preparation textarea{display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:10px;border:1px solid #bccbd8;border-radius:8px;font:inherit;min-width:0;background:#fff;color:inherit}.course-preparation input[type=file]{font-size:.85rem}
+.course-preparation progress{width:100%;accent-color:#147c68}.preparation-result{border-top:1px solid #dce3eb;margin-top:24px;padding-top:20px}.preparation-text{white-space:pre-line;overflow-wrap:anywhere}
+.preparation-lesson{border-bottom:1px solid #dce3eb;padding:20px 0}.preparation-lesson>summary{display:flex;align-items:baseline;gap:20px;cursor:pointer;font-weight:700;font-size:1.1rem}.preparation-lesson>div{padding:12px 0 4px 58px}.preparation-lesson h4{display:flex;align-items:center;gap:8px}.preparation-lesson h4 svg{width:24px;height:24px}.preparation-lesson li{margin:8px 0}.preparation-lesson small{color:#53698b}.course-preparation [data-prep-status]{white-space:pre-line;min-height:1.5em}
+@media(max-width:600px){.preparation-heading{align-items:flex-start;flex-direction:column}.preparation-lesson>div{padding-left:0}.preparation-lesson>summary{gap:12px}.course-preparation .teacher-actions{align-items:stretch;flex-direction:column}}
+
+/* A compact three-item lesson overview; additional activities continue on the next row. */
+.overview-toolbar{margin-bottom:16px}.overview-intro{padding:6px 0 18px}.overview-intro h3{font-size:24px;margin:6px 0 8px}.overview-lesson{grid-template-columns:38px minmax(0,1fr);column-gap:18px;padding:15px 0}.overview-number{font-size:22px;line-height:1.4}.overview-lesson-heading{align-items:center;gap:12px}.overview-lesson-heading h3{font-size:18px;line-height:1.35}.overview-edit-icon{width:32px;height:32px}.overview-edit-icon .course-icon{width:20px;height:20px}.overview-activities{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 22px;margin-top:10px}.overview-activity{gap:9px;font-size:14px;line-height:1.45}.overview-activity>.course-icon{width:20px;height:20px;margin-top:1px}.overview-activity-link{min-height:24px}.overview-item-meta,.overview-feedback .overview-item-meta{display:block;margin:3px 0 0;font-size:11.5px;line-height:1.45}.course-planner .overview-activity p{font-size:12px;line-height:1.5;margin-top:3px}.course-planner .overview-section{font-size:11px;margin:3px 0}.course-planner .overview-goal{margin-top:5px;font-size:12px;line-height:1.5}
+@media(max-width:760px){.overview-activities{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}.overview-lesson{column-gap:12px}.overview-lesson-heading h3{font-size:17px}}
+@media(max-width:520px){.overview-activities{grid-template-columns:1fr;gap:11px}.overview-lesson{grid-template-columns:28px minmax(0,1fr);padding:14px 0}.overview-number{font-size:19px}.overview-lesson-heading h3{font-size:16px}.overview-intro h3{font-size:21px}}

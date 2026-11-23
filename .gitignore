@@ -1,0 +1,36 @@
+/node_modules
+.env
+.env.*
+!.env.example
+.wrangler/
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.cloudflare-build/
+
+dist/notebooks.js
+dist/notebooks.js.LEGAL.txt
+dist/worksheets.js
+dist/worksheets.js.LEGAL.txt
+dist/pdf/
+
+dist/board-embed.js
+dist/board-embed.js.LEGAL.txt
+
+# Local macOS build products
+desktop/macos/build/
+
+# Local reports, test artifacts, credentials and runtime state
+/output/
+/artifacts/
+/test-results/
+/playwright-report/
+.DS_Store
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+*.log
+*.pem
+*.key
+wrangler.production.jsonc

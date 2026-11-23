@@ -1,0 +1,35 @@
+body[data-school-brand]{--brand-mint:var(--school-primary);--brand-mint-hover:var(--school-primary);--brand-mint-soft:var(--school-primary-soft);--brand-green:var(--school-primary);--brand-lavender:var(--school-accent-soft);--brand-lavender-soft:var(--school-accent-soft);--mint:var(--school-primary-soft);--lilac:var(--school-accent-soft)}
+[data-school-brand] .today-brand,[data-school-brand] .admin-header>a{text-decoration:none;max-width:250px;min-width:130px}
+[data-school-brand] .today-brand img,[data-school-brand] .admin-header>a img{display:block;width:auto;max-width:230px;height:auto;max-height:64px;object-fit:contain}
+.school-wordmark{display:block;color:var(--school-primary);font-family:Poppins,Arial,sans-serif;font-size:23px;font-weight:700;line-height:1.15;letter-spacing:-.045em;max-width:250px}
+[data-school-brand] .teacher-button:not(.secondary),[data-school-brand] button.primary{background:var(--school-primary);border-color:var(--school-primary);color:var(--school-primary-ink)}
+[data-school-brand] .teacher-button:not(.secondary):hover,[data-school-brand] button.primary:hover{background:var(--school-primary);filter:brightness(1.08);color:var(--school-primary-ink)}
+[data-school-brand] .admin-sidebar button[aria-current=page]{background:var(--school-primary);color:var(--school-primary-ink)}
+[data-school-brand] .workspace-badge{background:var(--school-accent-soft);color:#283e33}
+[data-school-brand] .stat,[data-school-brand] .stat:nth-child(even){border-color:var(--line)}
+[data-school-brand] :is(button,a,input,select):focus-visible{outline-color:var(--school-primary)}
+@media(max-width:700px){.school-wordmark{font-size:18px;max-width:180px}[data-school-brand] .today-brand img{max-width:160px;max-height:48px}}
+html[data-lms-theme=dark] [data-school-brand]{--theme-bg:var(--school-dark-bg);--theme-panel:var(--school-dark-panel);--theme-accent:var(--school-primary-light);--brand-mint:var(--school-primary);--brand-mint-soft:var(--school-dark-panel);--brand-green:var(--school-primary-light)}
+html[data-lms-theme=dark] [data-school-brand] .school-wordmark{color:var(--school-primary-light)}
+html[data-lms-theme=dark] [data-school-brand] :is(.today-brand,.admin-header>a) img{filter:none;background:transparent;padding:0}html[data-lms-theme=dark] [data-school-brand] :is(.today-brand,.admin-header>a) .school-header-wordmark{filter:brightness(0) invert(1)}
+html[data-lms-theme=dark] [data-school-brand] .teacher-button:not(.secondary){background:var(--school-primary);border-color:var(--school-primary);color:var(--school-primary-ink)}
+html[data-lms-theme=dark] [data-school-brand] .teacher-button:not(.secondary):hover{background:var(--school-primary);color:var(--school-primary-ink);filter:brightness(1.08)}
+html[data-lms-theme=dark] .school-admin{color-scheme:dark;background:var(--school-dark-bg);color:#e7f0e9;--ink:#e7f0e9;--muted:#a7bcae;--line:#35483d;--mint:var(--school-dark-panel);--lilac:#29332b}
+html[data-lms-theme=dark] .school-admin :is(.admin-header,.panel,.organisation-main,.invite-result,dialog:not(.brand-preview-dialog)){background:var(--school-dark-panel);border-color:var(--line)}
+html[data-lms-theme=dark] .school-admin :is(input,select){background:var(--school-dark-bg);color:var(--ink);border-color:var(--line)}
+html[data-lms-theme=dark] .school-admin :is(button:not(.primary),th,.panel .panel):not(.brand-preview *):not(.admin-sidebar *):not(.lms-theme-toggle){background:#26372e;color:var(--ink);border-color:var(--line)}
+html[data-lms-theme=dark] .school-admin :is(td,th){border-color:var(--line)}
+html[data-lms-theme=dark] .school-admin .admin-sidebar button{background:transparent}
+html[data-lms-theme=dark] .school-admin .admin-sidebar button[aria-current=page]{background:var(--school-primary);color:var(--school-primary-ink)}
+html[data-lms-theme=dark] .school-admin :is(.eyebrow,.stat span,.brand-form-message){color:var(--muted)}
+html[data-lms-theme=dark] .school-admin .pill.mint{background:var(--school-primary-soft);color:#1c3a2a}
+html[data-lms-theme=dark] .school-admin .message{background:#294b3b;color:#e7f0e9}
+html[data-lms-theme=dark] .school-admin .message.error{background:#56332d;color:#ffe8e4}
+.school-wordmark{color:var(--school-primary-text)}
+[data-school-brand] :is(.today-brand,.admin-header>a) .school-header-icon{display:none}
+.class-selection-title-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.class-selection-title-row #selected-class{flex:1;min-width:240px;width:auto;max-width:100%}.class-organisation-badge{display:inline-flex;align-items:center;gap:9px;flex-shrink:0;max-width:260px;padding:7px 12px;border:1px solid #d3dfdb;border-radius:12px;background:#fff;font-size:12px;line-height:1.35;font-weight:600;color:#284b3a;box-shadow:0 2px 7px #143c2610}.class-organisation-badge>span:last-child{max-width:170px;overflow-wrap:anywhere}.class-organisation-badge img{width:36px;height:36px;object-fit:contain}.class-organisation-badge .school-badge-wordmark{width:90px}.school-badge-initial{display:grid;place-items:center;flex-shrink:0;width:32px;height:32px;border-radius:9px;background:var(--school-primary);color:var(--school-primary-ink);font-size:16px}
+html[data-lms-theme=dark] .class-organisation-badge{background:#1b2a3d;border-color:#3a4c62;color:#e5edf5}html[data-lms-theme=dark] .class-organisation-badge img{background:#fff;padding:3px;border-radius:6px;filter:none}
+@media(max-width:700px){[data-school-brand] :is(.today-brand,.admin-header>a)[data-has-school-icon]{min-width:48px;max-width:60px}[data-school-brand] :is(.today-brand,.admin-header>a)[data-has-school-icon] .school-header-wordmark,[data-school-brand] :is(.today-brand,.admin-header>a)[data-has-school-icon] .school-wordmark{display:none}[data-school-brand] :is(.today-brand,.admin-header>a) .school-header-icon{display:block;width:44px;height:44px;object-fit:contain}.class-selection-title-row #selected-class{min-width:0;width:100%;flex-basis:100%}.class-organisation-badge{max-width:100%}}
+
+html[data-lms-theme=dark] .school-admin .admin-header .lms-theme-toggle{background:var(--school-dark-panel,#192941);border-color:#41516a;color:#d2e2f3}
+html[data-lms-theme=dark] .school-admin:not([data-school-brand]) .admin-header>a img{filter:brightness(0) invert(1)}

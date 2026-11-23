@@ -1,0 +1,49 @@
+/* One class identity in both themes. Assessment results and board content keep
+   their own meanings; navigation, lesson states and actions share this palette. */
+[data-class-theme]{--class-panel:var(--class-surface);--class-sheet:var(--class-paper);--class-text:var(--class-ink);--class-line:var(--class-border);--class-highlight:var(--class-accent);--class-on-highlight:var(--class-on-accent);--class-companion:var(--class-secondary);--class-companion-panel:var(--class-secondary-surface);--class-companion-ink:var(--class-secondary-ink)}
+html[data-lms-theme=dark] [data-class-theme]{--class-panel:var(--class-dark);--class-sheet:var(--class-dark-paper);--class-text:var(--class-dark-ink);--class-line:var(--class-dark-border);--class-highlight:var(--class-dark-accent);--class-on-highlight:var(--class-dark-on-accent);--class-companion:var(--class-dark-secondary);--class-companion-panel:var(--class-dark-secondary-surface);--class-companion-ink:var(--class-dark-secondary-ink)}
+[data-class-theme] :is(.class-workspace-heading,.class-tab-list){border-color:var(--class-line)}
+[data-lms-skin] .workspace-header .today-nav [data-class-theme][data-teacher-view=classes][aria-pressed=true]:after{background:linear-gradient(90deg,var(--class-highlight),var(--class-companion));box-shadow:none}
+[data-class-theme] .class-tab-list button[aria-selected=true],
+[data-class-theme] .class-tab-list button:hover{background:var(--class-panel)!important;color:var(--class-text)!important;border-bottom-color:var(--class-highlight)!important}
+[data-class-theme] .class-tab-list button:before{background:linear-gradient(to top,var(--class-companion-panel),transparent)!important}
+[data-class-theme] :is(.unit-meter-track,.learning-step.is-current){background:var(--class-panel)}
+[data-class-theme] .unit-meter progress{background:var(--class-panel)}
+[data-class-theme] .unit-meter progress::-webkit-progress-bar{background:var(--class-panel)}
+[data-class-theme] .unit-meter progress::-webkit-progress-value{background:linear-gradient(90deg,var(--class-highlight),var(--class-companion))}
+[data-class-theme] .unit-meter progress::-moz-progress-bar{background:linear-gradient(90deg,var(--class-highlight),var(--class-companion))}
+[data-class-theme] :is(.member-course>h2,.course-overview h2,.course-overview h3,.timeline-title h3,.assignment-heading h2){color:var(--class-text)}
+[data-class-theme] .text-button:not(.danger){color:var(--class-highlight)}
+[data-class-theme] :is(.class-workspace-heading,.roster-actions,.planner-save,.course-overview,.assignment-toolbar,.class-files-toolbar,.timeline-actions,.timeline-activity-grid,.member-class-actions,.assessment-toolbar,.gb-toolbar) .teacher-button:not(.danger),
+[data-class-theme] :is(.gb-toggle,.assessment-view-tabs,.assessment-evidence-layout) button[aria-pressed=true]{background:var(--class-panel)!important;color:var(--class-text)!important;border-color:var(--class-line)!important}
+[data-class-theme] .timeline-actions .teacher-button[data-lesson-session]{background:var(--class-highlight)!important;color:var(--class-on-highlight)!important;border-color:var(--class-highlight)!important}
+[data-class-theme] .timeline-actions .teacher-button[data-timeline-feedback]{background:var(--class-companion-panel)!important;color:var(--class-companion-ink)!important}
+[data-class-theme] .teacher-button:focus-visible,[data-class-theme] .class-tab-list button:focus-visible{outline-color:var(--class-highlight)}
+[data-class-theme] .timeline-lesson[data-timeline-tone]>.timeline-content,
+html[data-lms-theme=dark] :is(#class-workspace,.member-course)[data-class-theme] .timeline-lesson[data-timeline-tone]>.timeline-content{background:linear-gradient(120deg,var(--class-panel),var(--class-sheet) 80%)!important;border-color:var(--class-line)!important;border-left-color:var(--class-highlight)!important}
+[data-class-theme] .lesson-timeline .timeline-lesson:not(:last-child):before{background:var(--class-line)!important;box-shadow:none!important}
+[data-class-theme] .timeline-lesson[data-timeline-tone] .timeline-number{background:var(--class-highlight)!important;color:var(--class-on-highlight)!important;border:1px solid var(--class-highlight)!important;box-shadow:none!important}
+[data-class-theme] .timeline-lesson[data-timeline-tone] .timeline-state .class-badge{background:var(--class-panel)!important;color:var(--class-text)!important;border-color:var(--class-line)!important}
+[data-class-theme] .timeline-lesson[data-timeline-tone=upcoming] :is(.timeline-number,.timeline-state .class-badge){background:var(--class-companion-panel)!important;color:var(--class-companion-ink)!important;border-color:var(--class-companion)!important}
+[data-class-theme] .timeline-lesson[data-timeline-tone=live] .timeline-state .class-badge{background:var(--class-highlight)!important;color:var(--class-on-highlight)!important}
+[data-class-theme] .timeline-lesson[data-timeline-tone=cancelled] :is(.timeline-number,.timeline-state .class-badge){background:var(--class-sheet)!important;color:var(--class-text)!important;border-style:dashed!important}
+[data-class-theme] .timeline-compact .timeline-goals{background:var(--class-companion-panel)!important;color:var(--class-companion-ink)!important;border-color:var(--class-companion)!important}
+[data-class-theme] .timeline-compact .timeline-goals h4{color:inherit!important}
+[data-class-theme] .timeline-focus-label{color:var(--class-text)}
+[data-class-theme] .timeline-compact .timeline-activity-grid>section,
+html[data-lms-theme=dark] [data-class-theme] .timeline-compact .timeline-activity-grid>section{background:var(--class-sheet)!important;border-color:var(--class-line)!important}
+[data-class-theme] :is(.timeline-details,.timeline-zoom-compact){border-color:var(--class-line)}
+[data-class-theme] .learning-step[aria-current=step]{background:var(--class-panel);color:var(--class-text);border-color:var(--class-line)}
+.member-class[data-class-theme]{border-left:4px solid var(--class-highlight)}
+.member-class[data-class-theme] :is(h2,h3){color:var(--class-text)}
+.member-class[data-class-theme] .member-class-icon,
+.today-class-row[data-class-theme] .today-class-initial,
+.upcoming-row[data-class-theme] .upcoming-icon{background:var(--class-panel)!important;color:var(--class-text)!important}
+.today-class-row[data-class-theme]:hover,.upcoming-row[data-class-theme]:hover{background:var(--class-panel)!important;color:var(--class-text)}
+.folio-app [data-class-theme] #notebook-chooser{border-left:4px solid var(--class-highlight);background:var(--class-panel);color:var(--class-text)}
+.folio-app [data-class-theme] :is(#page-list,#section-list) button[aria-current=true],
+.folio-app [data-class-theme] :is(#page-list,#section-list) button.active{background:var(--class-panel)!important;color:var(--class-text)!important;border-color:var(--class-line)!important}
+.folio-app [data-class-theme] :is(.section-item.active,.page-item.active){background:var(--class-panel)!important;color:var(--class-text)!important;border-color:var(--class-line)!important}
+.folio-app [data-class-theme] .note-toolbar.notebook-ribbon,
+.folio-app [data-class-theme] .ws-toolbar.notebook-ribbon{--ribbon-bg:var(--class-panel);--ribbon-selected:var(--class-text)}
+.folio-app [data-class-theme] :is(.page-insert-button,#distribute-page){background:var(--class-panel)!important;color:var(--class-text)!important;border-color:var(--class-line)!important}

@@ -1,0 +1,60 @@
+Ink Wire LMS classroom tools candidate — 18 November 2026
+
+Release state
+Local candidate, not deployed. Requires D1 migration 0022_classroom_tools.sql.
+The native 0.4.0 build is ad-hoc signed for local review, not notarized distribution.
+
+Teaching desk
+Teacher tools is available from the teacher notebook with the current class and
+section. The desk opens PDFs/images or a blank canvas and a separate Classroom
+display. Pen, highlighter, text, rectangles, circles, lines and arrows share a
+drawing engine with student small whiteboards; shape geometry is also reused in
+notebook ink. Shift constrains squares/circles. Annotations can be exported as PNG.
+PowerPoint animations use installed PowerPoint via the Mac presenter instead.
+
+Teacher notes stay in local storage, scoped to the signed-in user and file hash.
+Only explicitly allowlisted slide images and marks cross the local display
+channel. The display blanks on teacher close, authentication failure or missed
+heartbeats. It is for screen-sharing/projecting; it does not broadcast presentation
+frames to remote student browsers. Zoom still supplies the meeting transport.
+
+Timers and dice are class state, with server timestamps and optimistic revision
+checks. Timer deadlines are absolute; background tabs do not create their own
+countdowns. Students see the timer in their small-whiteboard window. This is a
+classroom timer, not the separately planned timed-writing activity/locking system.
+
+Small whiteboards
+A handout creates one independent response for each currently enrolled student.
+It inserts a reference page in the matching notebook section, creating the
+section when absent. Stable operation IDs make handout retries idempotent. Existing
+pages and student writing are not replaced. Partly delivered sessions stay in
+Preparing; the same handout can be retried after resolving notebook limits.
+
+Students can edit only their own response. Teachers can inspect current student
+boards; parents can read only linked students' work. Removing class membership
+removes access. The server validates account, role, origin, revisions, drawing
+bounds and size limits on every write.
+
+Collect freezes saved responses atomically against concurrent saves. It cannot
+reopen that session. A fresh handout creates a separate activity and preserves the
+collected version. End lesson also collects linked open whiteboard sessions. Saved
+results remain in notebook references and appear under Collected whiteboards on
+the lesson timeline. Unsaved changes that race with collection remain visible as
+an exportable local copy and are never silently substituted for the final result.
+
+Current limits: 60 students, 100 activities per class, 300 marks / 96 KB per
+response, 300 KB prepared background image. Existing notebook limits still apply.
+No camera, microphone capture or automatic AI grades are introduced by this
+feature. AI assessment of collected whiteboards is a subsequent integration.
+
+Verification
+Unit/API tests cover authorization, retry delivery, matching sections, concurrent
+saves/collection, immutable results, timer revisions and sanitization. Browser
+fixtures cover private presenter notes, PDF playback, separate display, shared
+timer, student drawing/autosave and collection. Native tests cover window policy,
+private-data isolation, blanking and PowerPoint script compilation.
+
+Pending acceptance: actual PowerPoint animation/media playback, macOS Automation
+and Screen Recording permission, a real second monitor, and a real teacher/student
+classroom after deployment. Mic effects/virtual cable and embedded Zoom remain
+separate work and are not represented as complete by this candidate.

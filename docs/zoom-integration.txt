@@ -1,0 +1,163 @@
+Zoom integration release — 17 November 2026
+
+Priority
+Zoom is now the next milestone. Website/classroom integration comes before Mac
+app packaging. Windows is deferred. The first pilot uses the teacher's personal
+paid Zoom account. The pilot class now has separate Friday and Saturday links;
+real meeting credentials are stored only in the application database.
+
+Previously deployed baseline (personal pilot account connected)
+On 17 November 2026, the owner's personal Zoom account completed the General
+App development OAuth flow. Ink Wire meeting settings show the connected host.
+The four required Zoom secrets are configured on Cloudflare. A signed webhook
+validation challenge passed, while an unsigned request was rejected. Real
+meeting/recording/transcript acceptance remains outstanding as described below.
+
+Teacher-authorized Zoom General App OAuth; state bound to the current Ink Wire
+teacher, ten-minute expiry and one-time consumption; encrypted server-side token
+storage and serialized refresh-token rotation. A user reconnects/disconnects their
+own account. Students/families never receive OAuth tokens or host start URLs.
+
+The class timeline also has Weekly Zoom links: one participant link/ID/passcode
+per weekday, inherited by matching scheduled lesson dates. Rescheduling to a
+different weekday follows that day’s meeting; explicit lesson overrides take
+priority. Cancelled lessons do not inherit a regular meeting.
+
+Timeline meeting settings accept an existing participant meeting URL, ID,
+passcode and optional recording sharing URL. Alternatively, a connected teacher
+can create a single lesson-specific meeting from its saved date/time/time zone.
+Creation claims the lesson before contacting Zoom. A network failure requires
+checking Zoom before removing the claim and retrying, avoiding silent duplicates.
+Waiting room is enabled; join-before-host and automatic recording are disabled.
+
+End lesson has an explicit option to end the connected Zoom meeting. Zoom end
+failure is visible and leaves classroom end retryable; the teacher can untick
+that option and end the meeting directly in Zoom. Zoom events do not fabricate
+actual Ink Wire teaching status. Start lesson / End lesson remain explicit.
+
+Automatic recaps are opt-in when creating a meeting. The teacher must enable
+cloud recording and Create audio transcript in Zoom. A signed, timestamp-checked
+transcript-completed webhook queues processing for the exact meeting UUID and
+authorized host/account. AI runs after Ink Wire End lesson through a durable
+five-minute scheduled job, with leases and retries. Raw transcripts are fetched
+only for processing and are not saved by Ink Wire. Existing private ratings,
+teacher feedback, grades and homework are not overwritten. The shared AI recap
+has its own timeline section and a clear label. A failed job can be retried.
+
+Recurring transcript and quiz update — deployed, 17 November 2026
+
+Migration 0021_zoom_recurring_transcripts.sql is applied in production. The
+Worker/UI release is 8a112c4f-09a6-4e1a-b5eb-c12ffa841b73, with the existing
+five-minute scheduled trigger. The signed-in production timeline shows the new
+weekly recap and private quiz options. The owner approved the additional
+transcript permission and completed reconnection on 17 November 2026. Both
+Friday and Saturday weekly meetings now have recap and private quiz drafts
+enabled, after the backend verified they belong to the connected Zoom host.
+The pilot's assigned eight-question next-lesson quiz remains visible unchanged.
+
+The new Weekly Zoom links options verify that the meeting is hosted by the
+connected teacher before opting future lessons into automatic recaps and optional
+private quiz drafts. Signed events bind each actual Zoom occurrence UUID to one
+non-cancelled lesson within 90 minutes of its scheduled start, using the course
+time zone. Ambiguous dates, wrong hosts/accounts and explicit lesson overrides
+are not guessed. A recurring meeting ID can now serve multiple distinct lessons.
+
+meeting.ended queues a durable transcript check, while transcript-completed
+events accelerate it. Processing still waits for explicit Ink Wire End lesson.
+The recording transcript API is tried first. If no cloud transcript is available,
+the retained meeting transcript API is used with the exact occurrence UUID, host
+and account; bare numeric meeting IDs are never used to retrieve transcripts.
+Download host, redirects and total size are checked. No raw transcript is stored.
+
+If enabled, the same backend AI call drafts a quiz for the next scheduled future
+lesson. It stays teacher-private. The job cannot overwrite an existing draft,
+assigned quiz or student attempt, or write after the teacher opts out or changes
+accounts/course while AI is running. Teacher corrections and manual assessments
+remain separate. Quiz status appears only in the teacher view. Teachers must
+review and assign the draft before it appears to students.
+
+Transcript source activation and remaining acceptance
+- The user-level cloud_recording:read:meeting_transcript permission was added
+  with the owner's explicit approval. Reconnection succeeded, with the optional
+  shared-access permission left unchecked. OAuth and hosted-meeting API access
+  are verified; actual retained-transcript retrieval is not yet verified.
+- The existing meeting.ended subscription is sufficient for delayed checks.
+  meeting.aic_transcript_completed is also supported by code, but is optional;
+  it needs meeting:read:summary and is NOT requested for this pilot.
+- Both verified Friday/Saturday weekly meeting settings are opted into recaps
+  and private quiz drafts. The saved values were reloaded and checked. This
+  affects future occurrence bindings; already-bound lessons keep their settings.
+- Complete a real non-student meeting → retained transcript → End lesson →
+  recap/private quiz test. Fixture tests do not establish live provider success.
+
+Current limits
+An unverified pasted individual meeting link is join-only. Matching an old,
+unscheduled or ambiguous recurring occurrence still requires manual transcript
+upload. Zoom schedule edits do not update the course. Ink Wire captures no audio
+or video. The pilot's existing eight-question quiz for 20 November remains
+assigned; automation must preserve it. Only that Friday's time was corrected
+to 17:45 Asia/Shanghai (16:45 Bangkok); later schedule times still need review.
+
+Original connection checklist (completed except live acceptance)
+1. Production migrations 0019_zoom.sql and 0020_zoom_weekly.sql are applied.
+2. Create a user-managed General App in Zoom Marketplace for Ink Wire LMS.
+   Use the development app/local test for the initial personal-account pilot.
+   Redirect URI: https://inkwire-education.com/api/zoom/callback
+   Webhook: https://inkwire-education.com/api/zoom/webhook
+   Subscribe: meeting.started, meeting.ended, recording.completed,
+   recording.transcript_completed. Validate the endpoint after deployment.
+3. Required user-level granular scopes: user:read:user,
+   meeting:write:meeting, meeting:read:meeting, meeting:update:status,
+   cloud_recording:read:list_recording_files for the recording files API, and
+   cloud_recording:read:recording for the subscribed recording events.
+   Confirm the current Marketplace scope requirements when creating the app.
+4. Set server secrets through Cloudflare's secrets UI/CLI, never in chat or Git:
+   ZOOM_CLIENT_ID, ZOOM_CLIENT_SECRET, ZOOM_WEBHOOK_SECRET,
+   ZOOM_TOKEN_KEY (32 random bytes as 64 hexadecimal characters).
+   Keep that encryption key stable; losing it requires reconnecting accounts.
+   ZOOM_ENABLED=true and the four secrets are now configured in production.
+   OAuth is active for the personal-account development pilot.
+5. Deploy with the scheduled trigger and existing OpenAI settings.
+   Connect Zoom in the teacher timeline's Meeting settings. Test teacher and
+   student visibility, waiting room, explicit End lesson, recording/transcript
+   callbacks, AI recap, retry, and disconnect using a non-student test meeting.
+6. The first pilot’s Friday and Saturday links are entered. Verify the actual
+   teacher/student experience before describing the full automation as ready.
+
+Earlier baseline verification
+The first real callback exposed a Cloudflare runtime incompatibility with
+fetch redirect:'error'. All authenticated Zoom calls now use redirect:'manual'
+and reject non-OK responses, so they do not forward credentials to a redirect
+destination. The fix is deployed as Worker version
+513ff471-a323-46cf-aab6-2399d8924cb6. The 13 Zoom checks pass, including explicit
+redirect rejection for token exchange, profile lookup, API calls, revocation
+and transcript download. A separate test in the actual Workers runtime passed
+both successful token exchange and redirect rejection. The real OAuth callback
+then succeeded and the signed-in teacher UI showed the connected account.
+
+309 unit/API checks pass; 22 browser workflows cover the release. A final targeted browser pass
+also covers teacher recap corrections. Build and worker dry run pass. These use
+fictional accounts and mocked Zoom/OpenAI responses; they do not establish a
+successful live cloud recording. Real account authorization is now verified.
+The Worker and both
+Zoom migrations are deployed; the signed-in teacher timeline and updated board
+picker were verified in production. Native app OAuth acceptance
+is deferred with the Mac packaging milestone.
+
+Primary references checked
+https://developers.zoom.us/docs/integrations/oauth/
+https://developers.zoom.us/docs/api/meetings/
+https://developers.zoom.us/docs/api/meetings/events/
+https://developers.zoom.us/docs/api/webhooks/
+https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0064927
+https://developers.cloudflare.com/workers/runtime-apis/request/
+
+Current release verification
+324 unit/API checks pass (20 Zoom cases); three focused Chrome browser workflows
+pass: weekly transcript/quiz options and teacher/student permissions, explicit
+lesson closure with board snapshots, and private AI quiz review/assignment.
+Website build, Worker dry run and production deployment pass. The production
+weekly options and preservation of the assigned quiz were verified in Chrome.
+Additional-scope consent, reconnection and both pilot weekly opt-ins are verified.
+Real retained-transcript acceptance remains outstanding; the mocked checks and
+successful consent do not establish live transcript download or AI processing.

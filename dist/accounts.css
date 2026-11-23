@@ -1,0 +1,46 @@
+@font-face{font-family:Poppins;src:url('assets/fonts/poppins-latin-400.woff2') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:Poppins;src:url('assets/fonts/poppins-latin-600.woff2') format('woff2');font-weight:600 800;font-display:swap}
+[data-account-root]{font-family:Poppins,Arial,sans-serif;color:#19294b;line-height:1.65;text-align:left}
+[data-account-root] h2{font-family:inherit;font-size:clamp(1.65rem,5vw,2.15rem);line-height:1.2;margin:0 0 20px;font-weight:600;letter-spacing:-.03em}
+[data-account-root] h3{font-size:1.1rem;margin:30px 0 10px;font-weight:600}
+[data-account-root] p{font-size:.95rem;margin:14px 0;color:#50627d}
+[data-account-root] [hidden]{display:none!important}
+.account-form{margin:24px 0 12px}.account-form fieldset{border:0;padding:0;margin:0;min-width:0}
+.account-form label{font-size:.9rem;font-weight:600;display:block;margin:16px 0 7px}
+.account-form input,.account-form select{box-sizing:border-box;font:inherit;font-size:16px;background:#fff;color:#17264a;min-height:50px;width:100%;border:1px solid #b9c9da;border-radius:10px;padding:12px 14px;margin:0}
+.account-form input:focus-visible,.account-form select:focus-visible,.account-link:focus-visible,.account-form button:focus-visible{outline:3px solid #8a88cb;outline-offset:3px}
+.account-password{position:relative}.account-password input{padding-right:76px}
+.account-password button{position:absolute;right:8px;top:6px;height:39px;padding:0 12px;border:0;border-radius:6px;background:#f0eef9;font:inherit;font-size:.8rem;color:#26365b;cursor:pointer}
+.account-hint{font-size:.8rem!important;line-height:1.65}
+.account-submit{display:block;width:100%;min-height:50px;margin-top:24px;border:0;border-radius:10px;background:#8bcfcd;color:#102344;padding:13px 20px;font:inherit;font-weight:600;text-align:center;cursor:pointer}
+.account-submit:hover{background:#7dc4c1}.account-form fieldset:disabled{opacity:.65}.account-form fieldset:disabled button{cursor:wait}
+.account-form .account-remember{display:flex;align-items:center;gap:10px;margin:18px 0 0;cursor:pointer;font-weight:400}
+.account-form .account-remember input{width:18px;height:18px;min-height:18px;flex:none;padding:0;accent-color:#245c68}
+.account-dashboard{box-sizing:border-box;text-decoration:none}
+.account-link{border:0;background:none;padding:0;color:#485491;font:inherit;font-size:.9rem;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.account-message{padding:14px;border-radius:10px;background:#e7f5f2;color:#1c514a!important;font-size:.85rem!important}
+.account-message.is-error{background:#fff0ee;color:#8c3029!important}
+.account-email{overflow-wrap:anywhere}.account-badge{display:inline-block;border-radius:20px;padding:5px 12px;background:#e7f5f2;color:#255a54!important;font-size:.8rem!important}
+.account-retry{display:flex;gap:25px;flex-wrap:wrap}
+.account-tabs{display:flex;gap:5px;padding:5px;margin:0 0 28px;border:1px solid #dde3ee;border-radius:12px;background:#f2f4f9}
+.account-tabs button{flex:1;min-height:46px;padding:10px 12px;border:0;border-radius:8px;background:transparent;color:#52617b;font:inherit;font-size:.9rem;font-weight:600;cursor:pointer}
+.account-tabs button[aria-pressed="true"]{background:#fff;color:#19294b;box-shadow:0 2px 6px #18305312}
+.account-tabs button:focus-visible{outline:3px solid #8a88cb;outline-offset:2px}
+.account-tabs button:disabled{cursor:wait;opacity:.65}
+.account-availability{padding:13px 15px;margin:18px 0;border:1px solid #e1dcef;border-radius:10px;background:#f6f3fb;font-size:.83rem;color:#4c5472}
+.account-availability .account-retry{margin-top:8px}
+.account-page-link{margin:22px 0 0;text-align:center}
+.header-signin{white-space:nowrap}
+[data-account-page]{margin:0;background:#f5f7fa;color:#19294b;font-family:Poppins,Arial,sans-serif;min-height:100vh}
+.account-header{padding:30px 24px;text-align:center;border-bottom:1px solid #dfe7ef;background:#fff}
+.account-header img{width:210px;height:auto}.account-shell{max-width:450px;margin:50px auto;padding:36px;background:#fff;border:1px solid #dbe5ef;border-radius:18px;box-shadow:0 12px 40px #18305308}
+.account-home{display:block;text-align:center;margin:24px 0 0}.account-shell noscript{display:block;padding:16px;background:#fff0ee}
+#signin-dialog{max-height:calc(100dvh - 40px);overflow:auto}#signin-dialog [data-account-root]{margin-top:22px}
+@media(max-width:560px){.account-shell{margin:24px 16px;padding:25px 22px;border-radius:14px}.account-header{padding:23px 16px}.account-header img{width:180px}#signin-dialog{padding:30px 22px}}
+
+.account-time-zone{margin:26px 0;padding:20px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}.account-time-zone label{display:block;font-size:13px;font-weight:600;margin:12px 0 7px}.account-time-zone select{box-sizing:border-box;display:block;width:100%;padding:12px;border:1px solid #c9d6e2;border-radius:8px;font:inherit;background:#fff;color:#173552;margin:0 0 12px}.account-time-zone .account-submit{width:auto;padding:10px 16px;cursor:pointer;border:0;border-radius:8px}.account-time-zone [data-time-zone-status]{font-size:12px}
+
+/* Compact, distinct adult and managed-student routes. */
+.account-methods{display:flex;gap:8px;margin:12px 0 18px}.account-methods button{flex:1;border:1px solid #cbd7e7;border-radius:10px;min-height:44px;padding:9px 12px;background:#fff;color:#334b6b;font:inherit;font-size:.8rem;font-weight:600;cursor:pointer}.account-methods button[aria-pressed="true"]{background:#e8f6f1;border-color:#4e9c91;color:#175649}.account-methods button:focus-visible,.family-small-button:focus-visible{outline:3px solid #8a88cb;outline-offset:3px}
+.account-form[data-action="social"]{margin:20px 0 8px}.account-form[data-action="social"] .account-submit{display:block;width:225px;max-width:100%;min-height:44px;margin:0 auto;padding:0;border:0;border-radius:5px;background:transparent;box-shadow:none;overflow:hidden}.account-form[data-action="social"] .account-submit:hover{background:transparent;box-shadow:0 1px 5px #1f1f1f26}.account-google-button-image{display:block;width:100%;height:auto}.account-google-note{font-size:.72rem!important;text-align:center}.account-divider{display:flex;align-items:center;gap:12px;font-size:.75rem;color:#64758a;margin:22px 0}.account-divider::before,.account-divider::after{content:'';flex:1;height:1px;background:#dce4ed}
+.account-student-note{background:#f3f1fa;border-radius:12px;padding:18px;margin-top:22px;font-size:.85rem}.account-student-note p{font-size:.8rem;margin:8px 0}.account-family{border-top:1px solid #dce4ed;margin-top:28px;padding-top:8px}.family-child{border:1px solid #dce4ed;border-radius:12px;padding:14px;margin:12px 0;display:flex;flex-wrap:wrap;align-items:center;gap:12px;justify-content:space-between}.family-child strong{font-size:.95rem}.family-child p{font-size:.78rem;margin:5px 0;overflow-wrap:anywhere}.family-child code{font-family:inherit;font-weight:600;user-select:all}.family-small-button{font:inherit;font-size:.8rem;font-weight:600;color:#28466b;min-height:42px;padding:9px 12px;border:1px solid #c2d0e1;background:#f3f6fa;border-radius:9px;cursor:pointer}.family-small-button:hover{background:#eaf4f0}.family-form{background:#f7f9fc;border:1px solid #dce4ed;border-radius:12px;padding:18px}.family-form h4{margin:0;font-size:1rem}.family-cancel{margin-top:16px}.account-remember input{align-self:flex-start;margin-top:4px!important}.account-family [aria-busy="true"]{opacity:.7}

@@ -1,0 +1,250 @@
+import {loadOrganisationBranding} from './organisation-branding.js';
+import {applyClassPalette} from './class-palettes.mjs';
+import {editClassPalette} from './class-palette-dialog.js';
+import {createTranscriptSummary} from './transcript-summary.js';
+import {createAssignments} from './assignments-workspace.js?v=20261110-gradebook';
+import {createAssessmentWorkspace} from './assessment-workspace.js?v=20261118-class-identity';
+import {createClassSetup} from './class-setup.js?v=20261103-standards';
+import {createClassFiles} from './class-files.js';
+import {createMemberCourse} from './member-course.js?v=20261119-class-palettes';
+import {api,escape,copy,signOut,requestId} from './workspace-shared.js';
+import {createCoursePlanner} from './course-planner.js?v=20261111-reporting';
+import {unitMeter} from './learning-workspace.js?v=20261108-segments';
+import {createTeacherCalendar} from './teacher-calendar.js?v=20261119-class-palettes';
+import {createTeacherToday} from './teacher-today.js?v=20261119-class-palettes';
+const $=selector=>document.querySelector(selector);
+const list=$('#class-list'),status=$('#dashboard-status'),retry=$('#retry-classes');
+let loading=false,createRequestId='',addRequestId='',classrooms=[],returnFocus,addingClass='',sharing=null;
+const rosters=new Map();
+let notificationEntryHandled=false;
+let currentView='today',deletingClass='',activeClassId='',activeTab='overview',progressVersion=0;
+const classTabs=new Map();
+function problem(error) {status.textContent=error.message;if(error.status===401){list.replaceChildren();location.replace('/account');}}
+function openDialog(id,button){returnFocus=button;document.getElementById(id).showModal();}
+document.querySelectorAll('[data-open]').forEach(button=>button.addEventListener('click',()=>{const menu=button.closest('.today-account');if(menu)menu.open=false;openDialog(button.dataset.open,button);}));
+document.addEventListener('click',event=>{const menu=$('.today-account');if(menu&&!menu.contains(event.target))menu.open=false;});
+document.addEventListener('keydown',event=>{if(event.key==='Escape')$('.today-account').open=false;});
+document.querySelectorAll('dialog').forEach(dialog=>{
+  dialog.querySelector('[data-close]').addEventListener('click',()=>dialog.close());
+  dialog.addEventListener('close',()=>{if(returnFocus?.isConnected)returnFocus.focus();});
+});
+const tabs=[['overview','Course overview'],['students','Students'],['calendar','Calendar'],['timeline','Timeline'],['assignments','Assignments'],['assessment','Assessment'],['notebooks','Notebooks'],['files','Class files']];
+list.innerHTML=`<div id="class-empty" class="empty-classes" hidden><h2>No classes yet</h2><p>Create your first class, or join one with an invite code.</p></div><div id="class-workspace" hidden>
+  <h1 class="visually-hidden">Class workspace</h1><div class="class-workspace-heading"><div class="class-selection"><label for="selected-class">Class</label><div class="class-selection-title-row"><select id="selected-class"></select><span data-class-organisation hidden></span></div><div class="class-selection-detail"><p id="selected-class-detail"></p><span class="class-badge" id="class-membership"></span><button type="button" class="class-colour-button" id="class-colours" title="Change class colours"><span aria-hidden="true">●</span> Class colours</button></div></div><div id="selected-class-progress" aria-live="polite"></div><div class="class-header-actions"></div></div>
+  <div class="class-tab-list" role="tablist" aria-label="Class workspace">${tabs.map(([id,label])=>`<button type="button" role="tab" id="class-tab-${id}" aria-controls="class-panel-${id}" aria-selected="${id==='overview'}" tabindex="${id==='overview'?0:-1}" data-class-tab="${id}">${label}</button>`).join('')}</div>
+  ${tabs.map(([id,label])=>`<section id="class-panel-${id}" role="tabpanel" aria-labelledby="class-tab-${id}" ${id==='overview'?'':'hidden'}>${id==='students'?`<div class="roster-heading"><div><h2>Students</h2><p id="roster-count"></p></div><div class="teacher-actions"><button type="button" class="teacher-button" id="class-add-student">+ Add student</button><button type="button" class="teacher-button secondary" id="class-invite-students">Invite students</button></div></div><label class="roster-search" for="student-search">Find a student<input id="student-search" type="search" placeholder="Search by name" autocomplete="off"></label><p class="roster-key">Attendance is based on published lesson assessments. Unrecorded lessons are excluded. Submission and marking queues are available in Assignments.</p><div id="selected-roster" aria-live="polite"></div><div class="teacher-actions roster-footer"><button type="button" class="text-button" id="class-demo-parents">Set up demo parent profiles</button><button type="button" class="text-button" id="class-refresh-roster">Refresh students</button></div>`:''}</section>`).join('')}
+  <details class="invite-settings" id="selected-class-settings"><summary>Class settings</summary><p>Invite another teacher to manage this class.</p><button class="teacher-button secondary" type="button" id="class-teacher-invite">Create teacher invite</button><button type="button" class="text-button danger-text" id="class-delete">Delete class</button></details>
+</div>`;
+function renderClassProgress({classId,course,now,error}){if(classId!==activeClassId)return;if(course){const row=classrooms.find(c=>c.id===classId);if(row)row.classPalette=course.classPalette||null;renderClassHeading();}progressVersion++;$('#selected-class-progress').innerHTML=error?'<p class="class-progress-message">Progress unavailable. Open Course overview to retry.</p>':course?unitMeter(course,now):'<p class="class-progress-message">Save a timetable to see course progress.</p>';}
+async function loadClassProgress(classId){const version=++progressVersion;try{const data=await api('/api/classes/'+encodeURIComponent(classId)+'/overview');if(version===progressVersion)renderClassProgress({classId,course:data.course,now:data.serverNow});}catch(error){if(version===progressVersion)renderClassProgress({classId,error});}}
+const coursePlanner=createCoursePlanner({list,root:$('#class-panel-overview'),getClasses:()=>classrooms,status,problem,onCourseLoaded:renderClassProgress,onSaved:progress=>{renderClassProgress(progress);calendar.refresh();classCalendar.refresh();today.refresh();}});
+const classFiles=createClassFiles({root:$('#class-panel-files'),teacher:true,onPlan:async id=>{await openCourseTab(id);coursePlanner.prepare();}});
+const assignments=createAssignments({root:$('#class-panel-assignments'),teacher:true});
+const newClassSetup=createClassSetup({root:$('#create-class-schedule'),onReady:ready=>{$('#create-form [type=submit]').disabled=!ready;}});
+const teacherTimeline=createMemberCourse({teacher:true,root:$('#class-panel-timeline'),onEditLesson:openCourseTab,onOpenAssignment:async(id,aid)=>{await showClassTab('assignments');const a=(await api('/api/assignments/classes/'+id)).assignments.find(a=>a.id===aid);if(a?.state==='draft')assignments.edit(a);else assignments.open(id,aid);}});
+const demoTimeline=createMemberCourse({teacher:true});
+const calendar=createTeacherCalendar({root:$('#teacher-calendar'),getClasses:()=>classrooms,openCourse:openCourseTab,problem});
+const classCalendar=createTeacherCalendar({root:$('#class-panel-calendar'),getClasses:()=>classrooms,getClassId:()=>activeClassId,openCourse:openCourseTab,problem});
+const today=createTeacherToday({root:$('#teacher-today'),getClasses:()=>classrooms,prepareClass:openCourseTab,openClass:async(id,button)=>{if(!await selectClass(id))return;showView('classes');await showClassTab('overview',button);$('#selected-class').focus();},problem});
+const assessmentWorkspace=createAssessmentWorkspace({root:$('#teacher-assessment'),getClasses:()=>classrooms,onDemoInstalled:()=>loadClasses(true),openReporting:async(id,button)=>{await openCourseTab(id,button);coursePlanner.editReporting();},openStandards:async(id,button)=>{await openCourseTab(id,button);coursePlanner.editStandards();},openTimeline:async(id,button)=>{if(!await selectClass(id))return;showView('classes');await showClassTab('timeline',button);}});
+const classAssessment=createAssessmentWorkspace({root:$('#class-panel-assessment'),getClassId:()=>activeClassId,getClasses:()=>classrooms,onDemoInstalled:()=>loadClasses(true),openReporting:async(id,button)=>{await openCourseTab(id,button);coursePlanner.editReporting();},openStandards:async(id,button)=>{await openCourseTab(id,button);coursePlanner.editStandards();},openTimeline:async(id,button)=>{if(!await selectClass(id))return;showView('classes');await showClassTab('timeline',button);}});
+function renderClasses(){
+  $('#selected-class').innerHTML=classrooms.map(c=>`<option value="${escape(c.id)}">${escape(c.name)}</option>`).join('');
+  $('#class-empty').hidden=Boolean(classrooms.length);$('#class-workspace').hidden=!classrooms.length;
+  if(classrooms.some(c=>c.id===activeClassId)){$('#selected-class').value=activeClassId;renderClassHeading();loadRoster(activeClassId);if(activeTab==='overview' && !coursePlanner.isOpen())showClassTab('overview');}
+  else {coursePlanner.reset();teacherTimeline.clear();activeClassId='';if(classrooms.length)selectClass(classrooms.some(c=>c.id===new URLSearchParams(location.search).get('class'))?new URLSearchParams(location.search).get('class'):classrooms[0].id);}
+  if(currentView==='classes')showView('classes');
+}
+function renderClassHeading(){
+  const c=classrooms.find(c=>c.id===activeClassId);if(!c)return;
+  applyClassPalette($('#class-workspace'),c.classPalette,c.id);applyClassPalette(document.querySelector('[data-teacher-view=classes]'),c.classPalette,c.id);$('#selected-class').value=c.id;$('#selected-class-detail').textContent=c.subject || 'Class workspace';
+  $('#class-membership').textContent=c.membership==='owner'?'Class owner':'Teacher';
+  $('#class-add-student').dataset.addStudent=c.id;
+  Object.assign($('#class-invite-students').dataset,{shareKind:'class',class:c.id});
+  $('#class-demo-parents').dataset.demoParents=c.id;$('#class-refresh-roster').dataset.retryRoster=c.id;
+  $('#class-teacher-invite').dataset.invite=c.id;$('#class-delete').dataset.deleteClass=c.id;
+  $('#selected-class-settings').hidden=c.membership!=='owner';
+}
+$('#class-colours').onclick=async event=>{const button=event.currentTarget,cid=activeClassId;if(!coursePlanner.canLeave())return;button.disabled=true;try{const result=await editClassPalette(cid,button);if(result){const row=classrooms.find(c=>c.id===cid);if(row)row.classPalette=result.classPalette;if(cid===activeClassId){renderClassHeading();coursePlanner.reset();if(activeTab==='overview')await showClassTab('overview');}calendar.refresh();classCalendar.refresh();}}catch(error){problem(error);}finally{button.disabled=false;}};
+async function selectClass(id){
+  if(id===activeClassId)return true;
+  if(classFiles.isBusy()){status.textContent='Wait for the file upload or sharing change to finish.';return false;}
+  if(!classAssessment.canLeave()||!coursePlanner.canLeave()){$('#selected-class').value=activeClassId;return false;}
+  coursePlanner.reset();teacherTimeline.clear();classCalendar.clear();classFiles.clear();assignments.clear();classAssessment.clear();
+  progressVersion++;activeClassId=id;loadOrganisationBranding(currentView==='classes'?id:'');$('#selected-class-progress').innerHTML='<p class="class-progress-message">Loading course progress…</p>';$('#student-search').value='';$('#selected-roster').textContent='Loading students…';$('#roster-count').textContent='';renderClassHeading();
+  await showClassTab(classTabs.get(id)||(new URLSearchParams(location.search).get('class')===id&&tabs.some(([tab])=>tab===new URLSearchParams(location.search).get('tab'))?new URLSearchParams(location.search).get('tab'):'overview'));if(activeClassId!==id)return false;if(activeTab!=='overview')loadClassProgress(id);if(activeTab!=='students')loadRoster(id);return true;
+}
+async function showClassTab(tab,button,lessonIndex){
+  if(!activeClassId)return;if(activeTab==='assessment'&&!classAssessment.canLeave())return;if(classFiles.isBusy()){status.textContent='Wait for the file upload or sharing change to finish.';return;}if(tab==='notebooks'){if(!coursePlanner.canLeave())return;coursePlanner.reset();location.assign('/notebooks?'+new URLSearchParams({classId:activeClassId}));return;}activeTab=tab;classTabs.set(activeClassId,tab);
+  for(const [id]of tabs){const selected=id===tab;$('#class-tab-'+id).setAttribute('aria-selected',String(selected));$('#class-tab-'+id).tabIndex=selected?0:-1;$('#class-panel-'+id).hidden=!selected;}
+  const url=new URL(location.href);if(currentView==='classes'){url.searchParams.set('class',activeClassId);url.searchParams.set('tab',tab);history.replaceState(null,'',url);}
+  if(tab==='assessment')await classAssessment.refresh();
+  if(tab==='assignments')await assignments.load(activeClassId);
+  if(tab==='students')await loadRoster(activeClassId);
+  if(tab==='overview')await coursePlanner.open(activeClassId,button,lessonIndex);
+  if(tab==='files')await classFiles.open(activeClassId);
+  if(tab==='calendar')await classCalendar.refresh();
+  if(tab==='timeline')await teacherTimeline.open(activeClassId,null,button);
+}
+async function openCourseTab(id,button,lessonIndex){
+  if(!await selectClass(id))return;showView('classes');await showClassTab('overview',button,lessonIndex);if(!Number.isInteger(lessonIndex))$('#selected-class').focus();
+}
+$('#selected-class').onchange=event=>selectClass(event.target.value);
+list.querySelector('[role=tablist]').addEventListener('click',event=>{const button=event.target.closest('[data-class-tab]');if(button)showClassTab(button.dataset.classTab,button);});
+list.querySelector('[role=tablist]').addEventListener('keydown',event=>{
+  const button=event.target.closest('[data-class-tab]');if(!button || !['ArrowRight','ArrowLeft','Home','End'].includes(event.key))return;
+  event.preventDefault();const index=tabs.findIndex(([id])=>id===button.dataset.classTab),next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(index+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;
+  const target=$('#class-tab-'+tabs[next][0]);target.focus();showClassTab(tabs[next][0],target);
+});
+$('#student-search').oninput=()=>renderRoster(activeClassId);
+async function loadTrash(){
+  $('#retry-trash').hidden=true;$('#trash-list').textContent='Loading deleted classes…';
+  try{
+    const result=await api('/api/classes/trash');
+    $('#trash-list').innerHTML=result.classes.length?result.classes.map(c=>`<article class="trash-class"><div><h2>${escape(c.name)}</h2><p>${escape(c.subject)}</p></div><button type="button" class="teacher-button secondary" data-restore-class="${escape(c.id)}">Restore class</button></article>`).join(''):'<div class="calendar-empty">Trash is empty.</div>';
+  }catch(error){$('#trash-list').textContent=error.message;$('#retry-trash').hidden=false;if(error.status===401)problem(error);}
+}
+function showView(view){
+  if(view!==currentView&&((currentView==='assessment'&&!assessmentWorkspace.canLeave())||(currentView==='classes'&&activeTab==='assessment'&&!classAssessment.canLeave())))return;
+  if(view!=='assessment')document.title='Teacher dashboard | Ink Wire Education';
+  $('.teacher-heading h1').textContent=view==='today'?'Ready for your next class':view==='calendar'?'Class calendar':view==='trash'?'Deleted classes':view==='assessment'?'Assessment':'Classes';
+  $('#teacher-heading-description').textContent=view==='today'?'A clear plan for your teaching day.':view==='classes'?'Your students, lesson plans and class notebooks.':view==='calendar'?'Your lessons, across all classes.':view==='assessment'?'Learning evidence, skills and curriculum standards.':'Restore classes and their course plans.';
+  const inClasses=view==='classes'&&classrooms.length>0,createButton=document.querySelector('[data-open="create-class"]');
+  (inClasses?$('.class-header-actions'):$('.lms-heading-tools')).append(createButton);
+  $('#teacher-today').hidden=view!=='today';$('#teacher-assessment').hidden=view!=='assessment';$('.lms-heading-tools').hidden=view==='assessment'||view==='calendar';$('.teacher-heading').hidden=view==='calendar'||inClasses;
+  document.body.dataset.assessmentActive=String(view==='assessment');document.body.dataset.calendarActive=String(view==='calendar');
+  currentView=view;loadOrganisationBranding(view==='classes'?activeClassId:'');list.hidden=view!=='classes';$('#teacher-calendar').hidden=view!=='calendar';$('#class-trash').hidden=view!=='trash';
+  document.querySelectorAll('[data-teacher-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.teacherView===view)));
+  const utility=$('.teacher-trash-utility'),inTrash=view==='trash';
+  utility.dataset.teacherView=inTrash?'today':'trash';utility.setAttribute('aria-label',inTrash?'Home':'Trash');utility.title=inTrash?'Home':'Trash';utility.removeAttribute('aria-pressed');
+  utility.querySelector('path').setAttribute('d',inTrash?'m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z':'M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6M14 10v6');
+  const url=new URL(location.href);if(view==='today')url.searchParams.delete('view');else url.searchParams.set('view',view);history.replaceState(null,'',url);
+  if(view==='calendar')calendar.refresh();if(view==='trash')loadTrash();if(view==='assessment')assessmentWorkspace.refresh();
+}
+document.querySelectorAll('[data-teacher-view]').forEach(b=>b.onclick=()=>{showView(b.dataset.teacherView);if(b.dataset.teacherView==='classes'&&activeClassId&&activeTab!=='overview')showClassTab('overview',b);});
+$('#retry-trash').onclick=loadTrash;
+$('#class-trash').addEventListener('click',async event=>{
+  const button=event.target.closest('[data-restore-class]');if(!button||button.disabled)return;button.disabled=true;
+  try{await api('/api/classes/'+button.dataset.restoreClass+'/restore',{});await loadClasses();status.textContent='Class restored with its course plan and roster.';}catch(error){problem(error);}finally{button.disabled=false;}
+});
+$('#delete-class-form').addEventListener('submit',async event=>{
+  event.preventDefault();const button=event.target.querySelector('[type=submit]'),error=event.target.querySelector('.form-error');if(button.disabled)return;button.disabled=true;error.hidden=true;
+  try{await api('/api/classes/'+deletingClass+'/delete',{});rosters.delete(deletingClass);coursePlanner.reset();$('#delete-class').close();await loadClasses();status.textContent='Class moved to Trash. You can restore it from Trash.';}
+  catch(e){error.textContent=e.message;error.hidden=false;}finally{button.disabled=false;}
+});
+function renderRoster(classId){
+  if(classId!==activeClassId)return;
+  const students=rosters.get(classId)||[],query=$('#student-search').value.trim().toLocaleLowerCase(),filtered=students.filter(s=>s.name.toLocaleLowerCase().includes(query));
+  $('#roster-count').textContent=`${students.length} student${students.length===1?'':'s'} · ${students.filter(s=>s.parents.length).length} with a parent linked`;
+  const target=$('#selected-roster');
+  if(!students.length){target.innerHTML='<p class="roster-empty">No students yet. Add a student or share the class join code.</p>';return;}
+  if(!filtered.length){target.innerHTML='<p class="roster-empty">No students match your search.</p>';return;}
+  target.innerHTML=`<div class="student-table-scroll" role="region" aria-label="Student quick facts" tabindex="0"><table class="student-table"><caption class="visually-hidden">Students and course progress</caption><thead><tr><th scope="col">Student</th><th scope="col">Courses you teach</th><th scope="col">Attendance<small>This class</small></th><th scope="col">Homework<small>Completion rate</small></th><th scope="col">Student account</th><th scope="col">Parent account</th><th scope="col">Actions</th></tr></thead><tbody>${filtered.map(s=>{
+    const a=s.attendance,attendance=a?.recorded?`<strong class="roster-rate">${a.rate}%</strong><small>${a.present} / ${a.recorded} recorded lessons · ${a.absent} absent</small>`:'<span class="roster-muted">Not recorded yet</span>';
+    return `<tr data-student-row="${escape(s.id)}"><th scope="row"><span class="profile-name"><img class="profile-face" src="/api/profiles/learners/${encodeURIComponent(s.id)}/image" alt="" loading="lazy"><a class="roster-student-profile" href="/teacher?${new URLSearchParams({view:'assessment',class:classId,learner:s.id})}">${escape(s.name)}</a></span></th><td>${(s.courses||[]).map(c=>`<span class="course-tag">${escape(c.name)}</span>`).join('')||escape(classrooms.find(c=>c.id===classId)?.name||'')}</td><td>${attendance}</td><td><span class="roster-muted">Not tracked yet</span></td><td><span class="connection-pill ${s.connected?'linked':''}">${s.connected?'Connected':'Not connected'}</span></td><td><span class="connection-pill ${s.parents.length?'linked':''}">${s.parents.length?`${s.parents.length} linked`:'Not linked'}</span>${s.parents.length?`<small>${s.parents.map(p=>escape(p.name)).join(', ')}</small>`:''}${s.demoParent?'<small class="demo-parent-label">Demo preview available</small>':''}</td><td><details class="student-row-actions"><summary>Manage<span class="visually-hidden"> ${escape(s.name)}</span></summary><div>${s.connected?'':`<button type="button" class="text-button" data-share-kind="student" data-learner="${escape(s.id)}" data-class="${classId}">Invite student</button>`}<button type="button" class="text-button" data-share-kind="family" data-learner="${escape(s.id)}" data-class="${classId}">${s.parents.length?'Invite another parent':'Invite parent'}</button>${s.demoParent?`<button type="button" class="text-button" data-demo-parent="${escape(s.id)}" data-class="${classId}">Open demo parent dashboard</button>`:''}${s.parents.map(p=>`<button type="button" class="text-button" data-disconnect="${escape(p.id)}" data-learner="${escape(s.id)}" data-class="${classId}">Disconnect ${escape(p.name)}</button>`).join('')}<button type="button" class="text-button danger-text" data-remove="${escape(s.id)}" data-class="${classId}">Remove from class</button></div></details></td></tr>`;
+  }).join('')}</tbody></table></div><p class="table-scroll-hint">On smaller screens, scroll across the table for all columns.</p>`;
+}
+let rosterRequest=0;
+async function loadRoster(classId){
+  const token=++rosterRequest;$('#selected-roster').setAttribute('aria-busy','true');
+  try{
+    const {students}=await api('/api/enrollment/classes/'+classId+'/roster');if(token!==rosterRequest || classId!==activeClassId)return;
+    rosters.set(classId,students);renderRoster(classId);
+  }catch(error){if(token!==rosterRequest || classId!==activeClassId)return;$('#selected-roster').innerHTML='<p>Could not load students.</p><button type="button" class="text-button" data-retry-roster="'+classId+'">Try again</button>';problem(error);}
+  finally{if(token===rosterRequest && classId===activeClassId)$('#selected-roster').setAttribute('aria-busy','false');}
+}
+async function loadClasses(force=false){
+  if(loading||(!force && coursePlanner.hasUnsavedChanges()))return;loading=true;retry.hidden=true;status.textContent='Loading your classes…';
+  try{classrooms=(await api('/api/classes')).classes;renderClasses();calendar.refresh();today.refresh();const query=new URLSearchParams(location.search),notificationClass=query.get('notificationClass');if(!notificationEntryHandled&&notificationClass){notificationEntryHandled=true;if(classrooms.some(c=>c.id===notificationClass)){const index=query.get('notificationLesson');await openCourseTab(notificationClass,null,index!==null&&/^\d+$/.test(index)?Number(index):undefined);}const url=new URL(location.href);url.searchParams.delete('notificationClass');url.searchParams.delete('notificationLesson');history.replaceState(null,'',url);}if(currentView==='trash')await loadTrash();if(currentView==='assessment')assessmentWorkspace.refresh();status.textContent='';}
+  catch(error){problem(error);retry.hidden=false;}finally{loading=false;}
+}
+for(const [id,route]of[['create-form','/api/classes'],['join-form','/api/classes/join']]){
+  const form=document.getElementById(id);
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();const submit=form.querySelector('[type="submit"]'),error=form.querySelector('.form-error');if(submit.disabled)return;submit.disabled=true;error.hidden=true;
+    const body=Object.fromEntries(new FormData(form));if(id==='create-form'){createRequestId ||= requestId();body.requestId=createRequestId;}
+    try{if(id==='create-form')body.course=newClassSetup.build(body.name);const result=await api(route,body);form.closest('dialog').close();form.reset();if(id==='create-form'){createRequestId='';newClassSetup.fill();}await loadClasses(true);await selectClass(result.classroom.id);showView('classes');if(id==='create-form')await showClassTab('overview');$('#selected-class').focus();status.textContent=id==='create-form'?'Class and timetable created. Add students, upload a unit plan, or add learning goals to each session.':'You have joined the class.';}
+    catch(problem){error.textContent=problem.message;error.hidden=false;}finally{submit.disabled=id==='create-form'&&!newClassSetup.isReady();}
+  });
+}
+function showInvitation(invitation){
+  sharing.invitation=invitation;
+  const kind=invitation.kind;
+  $('#learning-invite-title').textContent=kind==='family'?'Invite a parent':kind==='student'?'Invite student':'Invite students';
+  $('#learning-invite-subtitle').textContent=invitation.studentName || classrooms.find(c=>c.id===sharing.classId)?.name || '';
+  $('#learning-invite-description').textContent=kind==='family'?'Connect a parent to this student across their classes. Share privately with one parent.':kind==='student'?'Connect the student’s account to this roster entry. Share privately with the student or their parent.':'Students join this class after signing in or creating a Student account. For a student already on your roster, use their individual invitation.';
+  $('#learning-code').value=invitation.code.match(/.{4}/g).join('-');$('#learning-link').value=invitation.link;
+  $('#learning-expiry').textContent='Expires '+new Date(invitation.expiresAt).toLocaleString()+'.'+(kind==='class'?'':' One account per invitation.');
+  $('#learning-copy-status').textContent='';$('#download-qr').href=window.InkWireQR($('#invite-qr'),invitation.link);
+  $('#download-qr').download='inkwire-'+kind+'-invitation.png';
+  $('#invite-email-form').reset();$('#invite-email-status').textContent='';$('#send-invite-email').disabled=false;
+  $('#invite-email-preview').href='/email-preview?kind='+(kind==='family'?'parent':'student');
+  $('#invite-email-context').textContent=(kind==='family'?'Parent invitation for ':kind==='student'?'Student invitation for ':'Class invitation for ')+(invitation.studentName || classrooms.find(c=>c.id===sharing.classId)?.name || '')+'.';
+
+}
+async function generateShare(reset=false){
+  const invitation=await api('/api/enrollment/classes/'+sharing.classId+'/invite',{kind:sharing.kind,learnerId:sharing.learnerId,action:reset?'reset':'open'});showInvitation(invitation);
+}
+list.addEventListener('click',async event=>{
+  const button=event.target.closest('button');if(!button||button.disabled)return;button.disabled=true;
+  try{
+    if(button.dataset.deleteClass){if(!coursePlanner.canLeave())return;deletingClass=button.dataset.deleteClass;$('#delete-class-name').textContent=classrooms.find(c=>c.id===deletingClass)?.name||'';$('#delete-class-form .form-error').hidden=true;openDialog('delete-class',button);}
+    if(button.dataset.demoParent)await demoTimeline.open(button.dataset.class,button.dataset.demoParent,button,{demo:true});
+    if(button.dataset.demoParents){await api('/api/lesson-feedback/classes/'+button.dataset.demoParents+'/demo-parents',{});await loadRoster(button.dataset.demoParents);status.textContent='Demo parent profiles are ready for every student currently on this roster. These previews are visible only to class teachers.';}
+    if(button.dataset.retryRoster)await loadRoster(button.dataset.retryRoster);
+    if(button.dataset.addStudent){
+      addingClass=button.dataset.addStudent;addRequestId='';$('#add-student-form').reset();$('#new-student-name').hidden=false;$('#student-name').required=true;$('#add-student-form .form-error').hidden=true;
+      const {learners}=await api('/api/enrollment/learners');const already=new Set((rosters.get(addingClass)||[]).map(s=>s.id));
+      $('#existing-learner').innerHTML='<option value="">Add a new student</option>'+learners.filter(l=>!already.has(l.id)).map(l=>`<option value="${escape(l.id)}">${escape(l.name)} · already in your classes</option>`).join('');
+      openDialog('add-student',button);
+    }
+    if(button.dataset.shareKind){sharing={classId:button.dataset.class,kind:button.dataset.shareKind,learnerId:button.dataset.learner};await generateShare();openDialog('learning-invite',button);}
+    if(button.dataset.remove&&confirm('Remove this student from this class? Their account and parent connections will remain.')){
+      await api('/api/enrollment/classes/'+button.dataset.class+'/remove',{learnerId:button.dataset.remove});await loadRoster(button.dataset.class);
+    }
+    if(button.dataset.disconnect&&confirm('Disconnect this parent from the student? This removes their access to the student across all classes.')){
+      await api('/api/enrollment/classes/'+button.dataset.class+'/disconnect',{learnerId:button.dataset.learner,parentId:button.dataset.disconnect});await loadRoster(button.dataset.class);
+    }
+    if(button.dataset.invite){
+      const invitation=await api('/api/classes/'+button.dataset.invite+'/invite',{});$('#created-code').value=invitation.code.match(/.{4}/g).join('-');$('#invite-class-name').textContent=classrooms.find(c=>c.id===button.dataset.invite)?.name||'';$('#invite-expiry').textContent='Expires '+new Date(invitation.expiresAt).toLocaleString()+'.';$('#copy-status').textContent='';openDialog('teacher-invite',button);
+    }
+  }catch(error){problem(error);}finally{button.disabled=false;}
+});
+$('#existing-learner').addEventListener('change',()=>{const existing=Boolean($('#existing-learner').value);$('#new-student-name').hidden=existing;$('#student-name').required=!existing;});
+$('#add-student-form').addEventListener('submit',async event=>{
+  event.preventDefault();const form=event.currentTarget,button=form.querySelector('[type="submit"]'),error=form.querySelector('.form-error');if(button.disabled)return;button.disabled=true;error.hidden=true;addRequestId ||= requestId();
+  try{await api('/api/enrollment/classes/'+addingClass+'/students',{...Object.fromEntries(new FormData(form)),requestId:addRequestId});form.closest('dialog').close();await loadRoster(addingClass);status.textContent='Student added. Invite their student and parent accounts from the roster.';}
+  catch(problem){error.textContent=problem.message;error.hidden=false;}finally{button.disabled=false;}
+});
+$('#copy-code').addEventListener('click',()=>copy($('#created-code').value,$('#created-code'),$('#copy-status')));
+for(const kind of ['code','link'])$('#copy-learning-'+kind).addEventListener('click',()=>copy($('#learning-'+kind).value,$('#learning-'+kind),$('#learning-copy-status')));
+for(const [id,action]of[['reset-learning-invite','reset'],['disable-learning-invite','disable']])$('#'+id).addEventListener('click',async event=>{
+  if(!confirm(action==='reset'?'Replace this invitation? The previous code and QR will stop working.':'Close this invitation? Existing class members and parent connections keep their access.'))return;
+  const button=event.currentTarget;button.disabled=true;
+  try{if(action==='reset')await generateShare(true);else{await api('/api/enrollment/classes/'+sharing.classId+'/invite',{kind:sharing.kind,learnerId:sharing.learnerId,action:'disable'});$('#learning-invite').close();status.textContent='Invitation closed. You can create another when needed.';}}
+  catch(error){$('#learning-copy-status').textContent=error.message;}finally{button.disabled=false;}
+});
+signOut($('[data-session-signout]'),status);
+retry.addEventListener('click',()=>loadClasses());window.addEventListener('pageshow',()=>loadClasses());window.addEventListener('pagehide',()=>{assessmentWorkspace.clear();classAssessment.clear();today.clear();rosters.clear();coursePlanner.reset();teacherTimeline.clear();classCalendar.clear();classFiles.clear();assignments.clear();calendar.clear();$('#selected-roster').replaceChildren();$('#trash-list').replaceChildren();document.querySelectorAll('dialog[open]').forEach(d=>d.close());});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!document.querySelector('dialog[open]'))loadClasses();});
+loadClasses();
+
+$('#invite-email-form').addEventListener('submit',async event=>{
+  event.preventDefault();const button=$('#send-invite-email'),output=$('#invite-email-status'),context=sharing;
+  if(button.disabled || !context?.invitation)return;
+  const email=$('#invite-email-address').value.trim();button.disabled=true;output.textContent='Sending invitation…';
+  try{
+    const result=await api('/api/enrollment/classes/'+context.classId+'/invite',{kind:context.kind,learnerId:context.learnerId,action:'send-email',code:context.invitation.code,email});
+    if(sharing===context)output.textContent='Invitation sent to '+result.email+'.';
+  }catch(error){if(sharing===context)output.textContent=error.message;}
+  finally{if(sharing===context)button.disabled=false;}
+});
+
+// Notebook navigation returns to the same named dashboard view.
+const entryQuery=new URLSearchParams(location.search),entryView=entryQuery.get('view');
+showView(['classes','calendar','trash','assessment'].includes(entryView)?entryView:'today');
+if(entryQuery.get('join')==='1'){document.querySelector('[data-open="join-class"]').click();const url=new URL(location.href);url.searchParams.delete('join');history.replaceState(null,'',url);}
+
+window.addEventListener('popstate',()=>{const view=new URLSearchParams(location.search).get('view');showView(['classes','calendar','trash','assessment'].includes(view)?view:'today');});
+
+const teacherTools=document.createElement('details');teacherTools.innerHTML='<summary>Teacher tools</summary><div data-transcript-tool></div>';document.querySelector('.lms-heading-tools').append(teacherTools);createTranscriptSummary({root:teacherTools.querySelector('[data-transcript-tool]')});

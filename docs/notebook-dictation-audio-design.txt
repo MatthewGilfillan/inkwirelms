@@ -1,0 +1,41 @@
+Notebook dictation and microphone metering — proposed design, 19 November 2026
+
+These are feasible follow-on features, not enabled in this release.
+
+Notebook dictation
+- Insert > Dictate, with an accessible microphone icon and text label.
+- Start only after a deliberate click and required microphone/speech permission.
+- Show an unmistakable Listening / Stop state. Stop when leaving the page,
+  changing notebook, losing edit permission or locking a timed writing activity.
+- Insert editable text into the active text box/caret with normal Undo support.
+  Keep interim text separate until recognised; preserve typed text and formatting.
+- Prefer on-device recognition where the device and language support it. Do not
+  silently change to a remote recognition service. Explain where audio goes if
+  an explicitly selected cloud alternative is introduced.
+- Store the resulting notebook text normally; do not add an audio-recording
+  archive as part of dictation.
+- The macOS shell currently uses WKWebView. A native Speech bridge can provide
+  recognition independently of web-view support. Check device/language support
+  at runtime; add the appropriate usage descriptions and permission handling.
+- Website SpeechRecognition support varies by browser, as does local processing.
+  A consistent server transcription alternative is possible but needs a defined
+  provider, costs, retention and school/parent settings before implementation.
+
+Retro VU-style meters
+- Two needle meters labelled Input and Output around the microphone effects chain.
+- Warm illuminated face, restrained movement and an independent peak/clip light.
+- Averaged levels make the needle useful for voice level; the separate peak
+  indicator catches short transients. Label calibration clearly: 0 VU is a nominal
+  working level, not digital clipping/full scale.
+- Reuse audio samples already in the effects path, update display at a modest
+  frame rate and pause painting when hidden. Expected cost is small relative to
+  denoising; benchmark with the actual audio chain rather than promising a CPU %.
+- Metering does not itself provide the virtual audio device needed to deliver
+  the processed signal to Zoom. That is a separate audio-routing task.
+
+References checked 19 November 2026
+https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition
+https://developer.apple.com/documentation/speech/sfspeechrecognitionrequest/requiresondevicerecognition
+https://developer.apple.com/documentation/speech/asking-permission-to-use-speech-recognition
+https://developer.apple.com/documentation/speech/speechtranscriber
+https://developer.mozilla.org/en-US/docs/Web/API/AnalyserNode

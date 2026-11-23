@@ -1,0 +1,2 @@
+# Local test values only. Never commit real secrets.
+BETTER_AUTH_SECRET=replace-with-a-new-random-secret-at-least-32-characters
