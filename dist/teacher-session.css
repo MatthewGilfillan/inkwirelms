@@ -39,7 +39,6 @@ dialog{width:min(480px,calc(100vw - 32px));max-height:calc(100dvh - 40px);overfl
   align-items: start;
 }
 .class-workspace-content { min-width: 0; }
-.class-menu-toggle { display: none; }
 .class-tab-list {
   display: flex;
   flex-direction: column;
@@ -83,35 +82,7 @@ dialog{width:min(480px,calc(100vw - 32px));max-height:calc(100dvh - 40px);overfl
 }
 @media (max-width: 760px) {
   .class-workspace-layout { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
-  .class-menu-toggle {
-    display: flex;
-    align-items: center;
-    gap: .75rem;
-    width: 100%;
-    min-height: 46px;
-    padding: .65rem .75rem;
-    border: 1px solid var(--class-line, var(--theme-line, #d7e2e8));
-    border-radius: 9px;
-    background: var(--class-panel, var(--theme-panel, #e7f3ef));
-    color: var(--class-text, var(--theme-text, #205b52));
-    font: inherit;
-    font-size: .9rem;
-    text-align: start;
-    cursor: pointer;
-  }
-  .class-menu-toggle strong { margin-inline-start: auto; }
-  .class-menu-toggle::after {
-    content: "";
-    width: .45rem;
-    height: .45rem;
-    border: solid currentColor;
-    border-width: 0 1.5px 1.5px 0;
-    transform: translateY(-.1rem) rotate(45deg);
-  }
-  .class-menu-toggle[aria-expanded="true"]::after { transform: translateY(.15rem) rotate(225deg); }
-  .class-menu-toggle[aria-expanded="false"] + .class-tab-list { display: none; }
   .class-tab-list {
-    margin-block-start: .5rem;
     padding-inline-end: 0;
     padding-block-end: .75rem;
     border-inline-end: 0;

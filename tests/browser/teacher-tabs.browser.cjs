@@ -1,7 +1,7 @@
 const {openPlanner}=require('../helpers/browser-actions.cjs');
 const {test}=require('node:test');const assert=require('node:assert/strict');const {chromium}=require('playwright');
 const first='11111111-1111-4111-8111-111111111111',second='22222222-2222-4222-8222-222222222222';
-test('the vertical class menu preserves drafts, isolates students and calendar, and shows attendance on mobile',async()=>{
+test('the vertical class menu preserves drafts, isolates students and calendar, and supports desktop keyboard navigation',async()=>{
  const {defaults,generateLessons}=await import('../../dist/course-model.mjs');const {projectCalendar}=await import('../../dist/calendar-model.mjs');
  const course={...defaults('Literature & essays'),weeks:2,startDate:'2026-11-03'};course.lessons=generateLessons(course);
  const classes=[{id:first,name:'Literature & essays',membership:'owner',course,revision:1},{id:second,name:'Summer literature',membership:'teacher',course:{...course,title:'Summer literature'},revision:1}];
@@ -48,14 +48,7 @@ test('the vertical class menu preserves drafts, isolates students and calendar, 
   await page.locator('#selected-roster[aria-busy=false]').waitFor();
   await page.waitForFunction(()=>{const el=document.querySelector('.student-table-scroll');return el && el.clientWidth>0 && el.scrollWidth>el.clientWidth;});
   await page.screenshot({path:'/tmp/inkwire-students-tab-mobile.png',fullPage:true});
-  const menuToggle=page.getByRole('button',{name:'Class menu Students'});
-  assert.equal(await menu.isVisible(), false);
-  assert.equal(await menuToggle.getAttribute('aria-expanded'), 'false');
-  await menuToggle.click();
-  assert.equal(await menuToggle.getAttribute('aria-expanded'), 'true');
-  const studentPanel=await page.locator('#class-panel-students').boundingBox();
-  const mobileMenu=await menu.boundingBox();
-  assert.ok(mobileMenu.y+mobileMenu.height<studentPanel.y,'The mobile menu sits above the content');
+  await page.setViewportSize({width:1280,height:900});
   const studentTab=page.getByRole('tab',{name:'Students',exact:true});
   const dashboardTab=page.getByRole('tab',{name:'Class dashboard',exact:true});
   await studentTab.focus();
@@ -64,7 +57,6 @@ test('the vertical class menu preserves drafts, isolates students and calendar, 
   assert.equal(await studentTab.getAttribute('aria-selected'),'true');
   await page.keyboard.press('Enter');
   assert.equal(await page.locator('#class-tab-overview').getAttribute('aria-selected'),'true');
-  assert.equal(await page.getByRole('button',{name:'Class menu Class dashboard'}).getAttribute('aria-expanded'),'false');
   assert.equal(await page.locator('dialog[open]').count(),0);assert.deepEqual(await page.evaluate(()=>{const ids=[...document.querySelectorAll('[id]')].map(el=>el.id);return ids.filter((id,i)=>ids.indexOf(id)!==i);}),[]);assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });

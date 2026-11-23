@@ -30,7 +30,6 @@ test('teacher uploads course resources, generates private quiz drafts, edits and
   fail=false;await page.screenshot({path:'/tmp/inkwire-ai-quiz-review.png'});await page.setViewportSize({width:390,height:844});assert.equal(await page.locator('dialog.lesson-quiz').evaluate(el=>el.scrollWidth<=el.clientWidth),true);await page.screenshot({path:'/tmp/inkwire-ai-quiz-mobile.png'});
   await page.getByRole('button',{name:'Save & assign quiz',exact:true}).click();await page.getByText('Quiz assigned to this lesson.',{exact:true}).waitFor();assert.equal(f.db.prepare('SELECT count(*) n FROM lesson_quizzes').get().n,1);assert.equal(f.db.prepare('SELECT count(*) n FROM quiz_drafts').get().n,1);
   await page.getByRole('button',{name:'Close pre-lesson quiz',exact:true}).click();
-  await page.getByRole('button',{name:'Class menu Class dashboard',exact:true}).click();
   await page.getByRole('tab',{name:'Timeline',exact:true}).click();
   await page.getByRole('button',{name:'Review AI draft',exact:true}).waitFor();
   assert.equal(await page.getByRole('button',{name:'View / edit quiz',exact:true}).count(),1);
