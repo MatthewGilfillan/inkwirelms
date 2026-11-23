@@ -28,6 +28,9 @@ test('the class dashboard shows the selected class and links to homework and les
  try{
   await page.goto((process.env.INKWIRE_TEST_BASE_URL||'http://127.0.0.1:8788')+'/teacher.html?view=classes');await page.getByRole('tab',{name:'Class dashboard',exact:true}).waitFor();assert.equal(await page.getByRole('tab',{name:'Class dashboard',exact:true}).getAttribute('aria-selected'),'true');assert.equal(await page.getByRole('tab').first().innerText(),'Class dashboard');
   const menu=page.getByRole('tablist',{name:'Class workspace'});
+  const settings=page.locator('#selected-class-settings');
+  const gear=settings.locator('summary');
+  const colours=settings.getByRole('button',{name:'Class colours',exact:true});
   const dashboard=page.locator('#class-panel-dashboard');
   const overview=page.locator('#class-panel-overview');
   assert.equal(await menu.getAttribute('aria-orientation'),'vertical');
@@ -35,6 +38,16 @@ test('the class dashboard shows the selected class and links to homework and les
   assert.equal(await overview.isVisible(),false);
   const menuRect=await menu.boundingBox(), dashboardRect=await dashboard.boundingBox();
   assert.ok(menuRect.x+menuRect.width<dashboardRect.x,'The desktop menu sits to the left of the content');
+  const gearRect=await gear.boundingBox();
+  assert.ok(gearRect.y>=menuRect.y+menuRect.height,'Class settings sits below the sidebar tabs');
+  assert.equal(await gear.locator('svg').count(),1);
+  assert.equal(await colours.isVisible(),false);
+  await gear.press('Enter');
+  assert.equal(await colours.isVisible(),true);
+  assert.equal(await settings.getByRole('button',{name:'Create teacher invite'}).isVisible(),true);
+  await colours.press('Escape');
+  assert.equal(await colours.isVisible(),false);
+  assert.equal(await gear.evaluate(element=>document.activeElement===element),true);
   const next=dashboard.getByRole('region',{name:'Next class'});
   await next.getByText(course.lessons[0].title,{exact:true}).waitFor();
   await next.getByText(/Tomorrow,/).waitFor();
@@ -72,8 +85,12 @@ test('the class dashboard shows the selected class and links to homework and les
   await page.getByRole('tab',{name:'Course overview',exact:true}).click();assert.equal(await page.locator('#course-title').inputValue(),'My unsaved course draft');
   page.once('dialog',d=>d.dismiss());await page.locator('#selected-class').selectOption(second);assert.equal(await page.locator('#selected-class').inputValue(),first);
   page.once('dialog',d=>d.accept());await page.locator('#selected-class').selectOption(second);await page.getByRole('tab',{name:'Students',exact:true}).click();await page.getByText('No students yet.',{exact:false}).waitFor();
-  assert.equal(await page.locator('#selected-class-settings').isVisible(),false);
+  await gear.click();
+  assert.equal(await colours.isVisible(),true);
+  assert.equal(await settings.getByRole('button',{name:'Create teacher invite'}).count(),0);
+  assert.equal(await settings.getByRole('button',{name:'Delete class'}).count(),0);
   await page.getByRole('tab',{name:'Class dashboard',exact:true}).click();
+  assert.equal(await colours.isVisible(),false);
   await dashboard.getByText('No upcoming class scheduled',{exact:true}).waitFor();
   await dashboard.getByText('No students enrolled yet.',{exact:true}).waitFor();
   await dashboard.getByText('No submissions waiting for review.',{exact:true}).waitFor();

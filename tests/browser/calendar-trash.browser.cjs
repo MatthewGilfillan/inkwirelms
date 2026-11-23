@@ -31,7 +31,7 @@ test('teacher calendar opens and reschedules lessons; owner deletion can be canc
     return route.fulfill({status:404,json:{}});
   });
   try{
-    await page.goto('http://127.0.0.1:8788/teacher.html?view=classes');
+    await page.goto((process.env.INKWIRE_TEST_BASE_URL||'http://127.0.0.1:8788')+'/teacher.html?view=classes');
     await page.locator('[data-teacher-view=calendar]').click();
     await page.locator('#teacher-calendar [data-cal=month]').fill('2027-01');
     await page.waitForFunction(()=>document.querySelector('#teacher-calendar [data-cal=status]').textContent.includes('3 scheduled lessons'));
@@ -62,10 +62,15 @@ test('teacher calendar opens and reschedules lessons; owner deletion can be canc
     await card.getByRole('button',{name:'Delete class',exact:true}).click();
     await page.locator('#delete-class').getByRole('button',{name:'Close',exact:true}).click();
     assert.equal(deletions,0);
+    assert.equal(await page.locator('#selected-class-settings summary').evaluate(el=>el===document.activeElement),true);
+    await card.getByText('Class settings',{exact:true}).click();
     await card.getByRole('button',{name:'Delete class',exact:true}).click();
     await page.getByRole('button',{name:'Move to Trash',exact:true}).click();
     await page.waitForFunction(id=>![...document.querySelector('#selected-class').options].some(o=>o.value===id),owner);assert.equal(deletions,1);
-    await page.locator('#selected-class').selectOption(invited);assert.equal(await page.locator('#selected-class-settings').isVisible(),false);
+    await page.locator('#selected-class').selectOption(invited);await card.getByText('Class settings',{exact:true}).click();
+    assert.equal(await card.getByRole('button',{name:'Class colours',exact:true}).isVisible(),true);
+    assert.equal(await card.getByRole('button',{name:'Delete class',exact:true}).count(),0);
+    assert.equal(await card.getByRole('button',{name:'Create teacher invite',exact:true}).count(),0);
     await page.locator('[data-teacher-view=calendar]').click();
     await page.waitForFunction(()=>document.querySelector('#teacher-calendar [data-cal=status]').textContent.includes('1 scheduled lesson'));
     assert.equal(await page.locator(`[data-event^="${owner}:"]`).count(),0);
