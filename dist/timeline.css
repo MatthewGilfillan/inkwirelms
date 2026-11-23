@@ -23,6 +23,10 @@ html[data-lms-theme=dark] .timeline-header-settings>div{background:#142238}
 .timeline-compact .timeline-goals{display:flex;align-items:baseline;gap:8px 16px;flex-wrap:wrap;border-left:3px solid #80b9ae;padding:8px 12px;background:#ffffff75;border-radius:0 8px 8px 0}
 .timeline-compact .timeline-goals h4{font-size:.78rem;margin:0;white-space:nowrap;color:#366961}
 .timeline-compact .timeline-goals p{margin:0;flex:1;min-width:min(220px,100%);font-size:.9rem;line-height:1.5;white-space:pre-wrap}
+.timeline-goal-source{display:block;margin-top:3px;font-size:.72rem;font-weight:500}
+.timeline-goal-edit{display:grid;place-items:center;flex:none;align-self:center;margin-inline-start:auto;width:34px;height:34px;padding:0;border:1px solid transparent;border-radius:7px;background:transparent;color:inherit;cursor:pointer}
+.timeline-goal-edit:is(:hover,:focus-visible){border-color:currentColor}
+.timeline-goal-edit svg{width:17px;height:17px}
 .timeline-compact .timeline-actions{margin:14px 0;gap:10px 20px;align-items:center}
 .timeline-compact .timeline-actions-main{gap:8px}
 .timeline-compact .timeline-actions .teacher-button{min-height:36px;padding:8px 12px;font-size:.76rem}

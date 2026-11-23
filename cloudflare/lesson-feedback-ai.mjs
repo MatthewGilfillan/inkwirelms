@@ -55,13 +55,13 @@ export function verifyFeedback(value, transcript, draft, roster) {
 }
 export async function generateLessonFeedback(env,file,draft,roster,lesson,nextLesson=null,extractGoals=false) {
   const transcript=file.text ?? new TextDecoder().decode(Uint8Array.from(atob(file.fileData.split(',')[1]),c=>c.charCodeAt(0)));
-  const goalPrompt=extractGoals?' Include only learning objectives explicitly stated by the teacher, quoted verbatim without names. Return an empty learningGoals array when none were stated.':'';
+  const goalPrompt=extractGoals?' Return up to three short learning objectives without names, personal information, or judgements about students. Prefer objectives explicitly stated by the teacher. If no objective was stated, describe only a skill or understanding clearly taught or practised in the lesson. Write each as an action the class worked on. Supply an exact verbatim excerpt for each goal from the teaching or activity instructions that support it. Exclude future plans and side conversations. Return an empty array if the transcript gives no clear evidence.':'';
   const controller = new AbortController(), timer=setTimeout(()=>controller.abort(),90000);
   try {
     const response=await fetch('https://api.openai.com/v1/responses',{method:'POST',signal:controller.signal,
       headers:{Authorization:`Bearer ${env.OPENAI_API_KEY}`,'Content-Type':'application/json'},
       body:JSON.stringify({model:env.OPENAI_PLANNING_MODEL || 'gpt-6-sol',reasoning:{effort:'low'},store:false,max_output_tokens:nextLesson?12000:8000,
-        instructions:instructions+goalPrompt+(file.text?' If no teaching took place, report only that fact. Keep the recap proportional to the evidence.':'')+(nextLesson?'\nAlso draft 5 questions for nextLesson. Return nextQuiz=null if the transcript cannot support a reliable quiz. '+quizInstructions:''),text:{format:{type:'json_schema',name:'inkwire_lesson_feedback',strict:true,schema:object({...feedbackSchema.properties,...(nextLesson?{nextQuiz:nullable(quizDraftSchema)}:{}),...(extractGoals?{learningGoals:{type:'array',maxItems:6,items:string(360)}}:{})})}},
+        instructions:instructions+goalPrompt+(file.text?' If no teaching took place, report only that fact. Keep the recap proportional to the evidence.':'')+(nextLesson?'\nAlso draft 5 questions for nextLesson. Return nextQuiz=null if the transcript cannot support a reliable quiz. '+quizInstructions:''),text:{format:{type:'json_schema',name:'inkwire_lesson_feedback',strict:true,schema:object({...feedbackSchema.properties,...(nextLesson?{nextQuiz:nullable(quizDraftSchema)}:{}),...(extractGoals?{learningGoals:{type:'array',maxItems:3,items:object({text:string(360),evidence:string(2000)})}}:{})})}},
         input:[{role:'user',content:[file.text?{type:'input_text',text:JSON.stringify({transcript})}:{type:'input_file',filename:file.filename,file_data:file.fileData},{type:'input_text',text:JSON.stringify({...(nextLesson?{nextLesson}:{}),lesson:lesson.title,teacherSpeaker:draft.teacherSpeaker,students:draft.assessments.map((a,i)=>({number:i+1,speaker:a.attendance==='present'?a.speaker:''}))})}]}]})});
     if (!response.ok) {await response.body?.cancel();throw Error(response.status===429?'OpenAI is at its usage limit. Your ratings are saved; try again later.':'OpenAI could not complete this report. Your ratings are saved; try again later.');}
     const data=await response.json(),content=(data.output || []).filter(x=>x.type==='message').flatMap(x=>x.content || []);
@@ -70,8 +70,14 @@ export async function generateLessonFeedback(env,file,draft,roster,lesson,nextLe
     try {raw=JSON.parse(content.filter(x=>x.type==='output_text').map(x=>x.text).join(''));result=verifyFeedback(raw,transcript,draft,roster);}
     catch {throw Error('OpenAI returned an unusable report. Your ratings are saved; nothing new was published.');}
     if(nextLesson && raw.nextQuiz){try{nextQuiz=validateAIDraft(raw.nextQuiz);}catch{nextQuizNote='Feedback published. The suggested quiz failed validation; use AI quiz setup to generate another draft.';}}
-    const spoken=extractGoals?normalized(transcript):'';
-    const learningGoals=extractGoals && Array.isArray(raw.learningGoals) ? [...new Set(raw.learningGoals.filter(goal=>bounded(goal,360)).map(normalized).filter(goal=>goal.length>=6 && spoken.includes(goal) && !roster.some(student=>student.name && goal.toLowerCase().includes(student.name.toLowerCase()))))].slice(0,6).join('\n') : '';
+    let learningGoals='';
+    if(extractGoals && Array.isArray(raw.learningGoals)){
+      const spoken=draft.teacherSpeaker?speakerText(transcript,draft.teacherSpeaker):normalized(transcript);
+      const names=[...roster.map(student=>student.name),...draft.assessments.map(assessment=>assessment.speaker)].filter(Boolean).map(name=>name.toLowerCase());
+      const goals=raw.learningGoals.filter(goal=>bounded(goal?.text,360) && verifiedEvidence(goal,spoken))
+        .map(goal=>normalized(goal.text)).filter(goal=>goal.length>=6 && !names.some(name=>goal.toLowerCase().includes(name)));
+      learningGoals=[...new Set(goals)].slice(0,3).join('\n');
+    }
     return {...result,learningGoals,nextQuiz,nextQuizNote,provider:'OpenAI',model:typeof data.model==='string'?data.model:null,requestId:response.headers.get('x-request-id')};
   } catch(error) {if(controller.signal.aborted) throw Error('OpenAI took too long. Your ratings are saved; try again later.'); if(error.message.startsWith('OpenAI')) throw error; throw Error('The OpenAI request failed. Your ratings are saved; try again later.');}
   finally {clearTimeout(timer);}

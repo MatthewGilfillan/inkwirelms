@@ -40,6 +40,25 @@ test('publishing a teacher assessment preserves an existing recap and homework w
  try{const initial=await(await f.request('lessons/legacy-1',f.body())).json(),body=f.body('publish-assessment',initial.revision);delete body.fileData;delete body.filename;body.draft.assessments[0].ratings.prepared=2;const response=await f.request('lessons/legacy-1',body);assert.equal(response.status,200,await response.clone().text());const next=await response.json();assert.equal(calls,1);assert.equal(next.published.summary,initial.published.summary);assert.equal(next.published.homework,initial.published.homework);assert.equal(next.published.students.a.ratings.prepared,2);assert.equal(next.published.students.a.quote,initial.published.students.a.quote);}finally{Date.now=clock;global.fetch=fetch;f.db.close();}
 });
 
+test('an uploaded transcript fills blank goals with supported objectives while saved goals take priority',async()=>{
+ const f=await fixture(),clock=Date.now,fetch=global.fetch;
+ const text='Support an interpretation with a detail from the text.';
+ const evidence='Which detail in the passage supports that interpretation?';
+ const body=f.body();body.fileData='data:text/plain;base64,'+Buffer.from(transcript+'\nMatthew: '+evidence).toString('base64');
+ f.course.lessons[0].goal='';f.db.prepare('UPDATE course_overviews SET content=?').run(JSON.stringify(f.course));
+ Date.now=()=>end;
+ global.fetch=async()=>provider({...generated,learningGoals:[{text,evidence},{text:'Invent a different ending.',evidence:'A sentence never spoken in the lesson.'},{text:'Review Alice’s individual reading score.',evidence}]});
+ try{
+  const response=await f.request('lessons/legacy-1',body);assert.equal(response.status,200,await response.clone().text());const saved=await response.json();
+  assert.equal(saved.published.learningGoals,text);
+  const timeline=async()=> (await(await f.request('timeline')).json()).course.lessons[0];
+  assert.equal((await timeline()).goal,text);assert.equal((await timeline()).goalFromTranscript,true);
+  const assessment=await f.request('lessons/legacy-1',f.body('publish-assessment',saved.revision));assert.equal(assessment.status,200);assert.equal((await assessment.json()).published.learningGoals,text);
+  f.course.lessons[0].goal='Teacher’s revised learning goal';f.db.prepare('UPDATE course_overviews SET content=?').run(JSON.stringify(f.course));
+  assert.equal((await timeline()).goal,f.course.lessons[0].goal);assert.equal((await timeline()).goalFromTranscript,false);
+ }finally{Date.now=clock;global.fetch=fetch;f.db.close();}
+});
+
 test('Beijing end time is enforced on server at the exact boundary, with auth, origin and complete ratings',async()=>{
  const f=await fixture(),clock=Date.now,fetch=global.fetch;let calls=0;global.fetch=async()=>{calls++;return provider();};
  try{

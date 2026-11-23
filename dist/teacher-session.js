@@ -6,9 +6,9 @@ import {createAssignments} from './assignments-workspace.js?v=20261123-class-tra
 import {createAssessmentWorkspace} from './assessment-workspace.js?v=20261118-class-identity';
 import {createClassSetup} from './class-setup.js?v=20261103-standards';
 import {createClassFiles} from './class-files.js?v=20261123-class-transcripts';
-import {createMemberCourse} from './member-course.js?v=20261123-student-billing';
+import {createMemberCourse} from './member-course.js?v=20261123-lesson-goals';
 import {api,escape,copy,signOut,requestId} from './workspace-shared.js';
-import {createCoursePlanner} from './course-planner.js?v=20261123-student-billing';
+import {createCoursePlanner} from './course-planner.js?v=20261123-lesson-goals';
 import {courseIcon} from './course-overview.js?v=20261123-class-settings';
 import {unitMeter} from './learning-workspace.js?v=20261108-segments';
 import {createTeacherCalendar} from './teacher-calendar.js?v=20261119-class-palettes';
@@ -220,7 +220,7 @@ async function selectClass(id){
   if(!['students','dashboard'].includes(activeTab))loadRoster(id);
   return true;
 }
-async function showClassTab(tab,button,lessonIndex){
+async function showClassTab(tab,button,lessonIndex,goalEdit){
   if(!activeClassId)return;if(activeTab==='assessment'&&!classAssessment.canLeave())return;if(classFiles.isBusy()){status.textContent='Wait for the file upload or sharing change to finish.';return;}if(tab==='notebooks'){if(!coursePlanner.canLeave())return;coursePlanner.reset();location.assign('/notebooks?'+new URLSearchParams({classId:activeClassId}));return;}activeTab=tab;classTabs.set(activeClassId,tab);
   for (const [id] of tabs) {
     const selected = id === tab;
@@ -234,13 +234,13 @@ async function showClassTab(tab,button,lessonIndex){
   if(tab==='assessment')await classAssessment.refresh();
   if(tab==='assignments')return assignments.load(activeClassId);
   if(tab==='students')await Promise.all([loadRoster(activeClassId),loadClassProgress(activeClassId)]);
-  if(tab==='overview')await coursePlanner.open(activeClassId,button,lessonIndex);
+  if(tab==='overview')await coursePlanner.open(activeClassId,button,lessonIndex,goalEdit);
   if(tab==='files')await classFiles.open(activeClassId);
   if(tab==='calendar')await classCalendar.refresh();
   if(tab==='timeline')await teacherTimeline.open(activeClassId,null,button);
 }
-async function openCourseTab(id,button,lessonIndex){
-  if(!await selectClass(id))return;showView('classes');await showClassTab('overview',button,lessonIndex);if(!Number.isInteger(lessonIndex))$('#selected-class').focus();
+async function openCourseTab(id,button,lessonIndex,goalEdit){
+  if(!await selectClass(id))return;showView('classes');await showClassTab('overview',button,lessonIndex,goalEdit);if(!Number.isInteger(lessonIndex)&&!goalEdit)$('#selected-class').focus();
 }
 $('#selected-class').onchange=event=>selectClass(event.target.value);
 classTabList.addEventListener('click', event => {

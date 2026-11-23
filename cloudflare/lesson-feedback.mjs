@@ -44,10 +44,12 @@ async function familyOverview(request,env,user,classId,{json,fail},teacherTimeli
   return json({...demoEvidence,zoomEnabled:zoomEnabled(env),demo,teacher:teacherTimeline,canTakeQuiz:user.requestedRole==='student',serverNow:Date.now(),className:linked.className,learnerName:linked.name,course:{...(teacherTimeline?{assessment:course.assessment,enduringUnderstandings:course.enduringUnderstandings}:{}),classPalette:course.classPalette||null,title:course.title,description:course.description,timeZone:course.timeZone,startTime:course.startTime,lessonMinutes:course.lessonMinutes,
     lessons:course.lessons.map((lesson,i)=>{
       const report=reports.get(lessonKey(lesson,i)), own=report?.students[linked.id];
+      const plannedGoal=lesson.goal?.trim();
+      const transcriptGoal=report?.learningGoals || zoom.get(lessonKey(lesson,i))?.learningGoals || '';
       // Project fields on the server: never send roster, drafts, speaker labels,
       // private planning notes, or another learner's assessment to a family.
       let endsAt=null,startsAt=null;try{endsAt=lessonEnd(course,lesson);startsAt=lessonStart(course,lesson);}catch{}
-      return {...(teacherTimeline?{hasQuizDraft:quizDrafts.some(d=>d.lesson_id===lessonKey(lesson,i))}:{}),session:sessions.get(lessonKey(lesson,i)),quiz:quizzes.get(lessonKey(lesson,i)) || null,endsAt,startsAt,...lessonTiming(course,lesson),status:lesson.status || 'scheduled',rescheduledFrom:lesson.rescheduledFrom || null,billing:teacherTimeline || course.billingMode==='packs'?billing.get(lessonKey(lesson,i))?.label || '':'',id:lessonKey(lesson,i),number:i+1,title:lesson.title,date:lesson.date,section:lesson.section || '',goal:lesson.goal?.trim()?lesson.goal:(zoom.get(lessonKey(lesson,i))?.learningGoals||''),reading:lesson.reading,
+      return {...(teacherTimeline?{hasQuizDraft:quizDrafts.some(d=>d.lesson_id===lessonKey(lesson,i)),goalFromTranscript:!plannedGoal&&Boolean(transcriptGoal)}:{}),session:sessions.get(lessonKey(lesson,i)),quiz:quizzes.get(lessonKey(lesson,i)) || null,endsAt,startsAt,...lessonTiming(course,lesson),status:lesson.status || 'scheduled',rescheduledFrom:lesson.rescheduledFrom || null,billing:teacherTimeline || course.billingMode==='packs'?billing.get(lessonKey(lesson,i))?.label || '':'',id:lessonKey(lesson,i),number:i+1,title:lesson.title,date:lesson.date,section:lesson.section || '',goal:plannedGoal?lesson.goal:transcriptGoal,reading:lesson.reading,
         zoom:zoom.get(lessonKey(lesson,i))||null,homework:report?.homework ?? lesson.homework,homeworkUpdated:report?.homework!==null && report?.homework!==undefined,
         report:report?{summary:report.summary,publishedAt:report.publishedAt,assessment:own?{attendance:own.attendance,...(own.homeworkStatus?{homeworkStatus:own.homeworkStatus}:{}),ratings:own.ratings,quote:own.quote,...(user.requestedRole==='parent' || demo?{parentComment:own.parentComment}:{})}:null,
           ...(teacherTimeline?{assessments:Object.entries(report.students || {}).map(([learnerId,assessment])=>({learnerId,name:assessment.name || names.get(learnerId) || 'Former student',attendance:assessment.attendance,...(assessment.homeworkStatus?{homeworkStatus:assessment.homeworkStatus}:{}),ratings:assessment.ratings})).sort((a,b)=>a.name.localeCompare(b.name))}:{})}:null};
@@ -132,10 +134,10 @@ export async function handleLessonFeedback(request,env,user,helpers) {
     }else if(input.action==='publish'){
       if(!await reserveRequest(env,user.id))throw Error('AI request limit reached. Your ratings are saved. Allow one minute between requests; up to 5 requests per teacher per UTC day.');
       const next=input.draftNextQuiz===true && nextLesson?quizContext(course,nextLesson.lesson):null;
-      const result=await generateLessonFeedback(env,file,draft,roster,lesson,next);
+      const result=await generateLessonFeedback(env,file,draft,roster,lesson,next,!lesson.goal?.trim());
       nextDraft=result.nextQuiz;nextDraftNote=result.nextQuizNote || '';
       if(next && !nextDraft && !nextDraftNote)nextDraftNote='No next-lesson quiz was drafted: the transcript did not provide enough reliable source material.';
-      report={summary:result.summary,homework:result.homework,students:personal(draft,result.extras,roster),provider:result.provider,model:result.model,requestId:result.requestId,requestToken:token};
+      report={summary:result.summary,homework:result.homework,learningGoals:result.learningGoals || state.published?.learningGoals || '',students:personal(draft,result.extras,roster),provider:result.provider,model:result.model,requestId:result.requestId,requestToken:token};
     }else{
       const extras=input.extras?Object.fromEntries(input.extras.map(x=>[x.learnerId,{quote:x.quote.trim() || null,parentComment:x.parentComment.trim() || null}])):state.published.students;
       const corrected=input.extras?{...draft,assessments:draft.assessments.map(a=>({...a,parentNote:extras[a.learnerId].parentComment || ''}))}:draft;

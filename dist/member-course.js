@@ -2,7 +2,7 @@ import {LIVE_TEACHING} from './product.mjs';
 import {applyClassPalette} from './class-palettes.mjs';
 import {timelineState,focusedTimeline} from './timeline-model.mjs';
 import {lessonSessionControls} from './lesson-session.js';
-import {teacherLessonHTML,boardEvidenceHTML,openEvidencePreview} from './timeline-view.js?v=20261123-lesson-headings';
+import {teacherLessonHTML,boardEvidenceHTML,openEvidencePreview} from './timeline-view.js?v=20261123-lesson-goals';
 import {mountZoomMeeting,openWeeklyZoom} from './zoom-meetings.js?v=20261123-class-transcripts';
 import {renderPublishedGrades} from './gradebook.js?v=20261110-gradebook';
 import {createAssignments} from './assignments-workspace.js?v=20261123-class-transcripts';
@@ -170,6 +170,12 @@ export function createMemberCourse({teacher=false,parent=false,root=null,onEditL
   dialog.addEventListener('keydown',event=>{const settings=$('.timeline-header-settings');if(event.key==='Escape'&&settings.open){event.preventDefault();event.stopPropagation();settings.open=false;settings.querySelector('summary').focus({preventScroll:true});}});
   dialog.addEventListener('click',event=>{const button=event.target.closest('[data-timeline-feedback],[data-timeline-recap]');if(button && !button.disabled)feedback.open(classId,button.dataset.timelineFeedback||button.dataset.timelineRecap,button,{tab:button.hasAttribute('data-timeline-recap')?'transcript':'assessment'});});
   dialog.addEventListener('click',event=>{const button=event.target.closest('[data-timeline-edit]');if(button)onEditLesson?.(classId,button,Number(button.dataset.timelineEdit));});
+  dialog.addEventListener('click',event=>{
+    const button=event.target.closest('[data-timeline-goal]');
+    if(!button)return;
+    const lesson=data?.course?.lessons.find(lesson=>lesson.id===button.dataset.timelineGoal);
+    if(lesson)onEditLesson?.(classId,button,undefined,{lessonId:lesson.id,suggestion:lesson.goalFromTranscript?lesson.goal:''});
+  });
   dialog.addEventListener('click',event=>{
     const button=event.target.closest('[data-linked-assignment],[data-create-assignment]');
     if(!button)return;

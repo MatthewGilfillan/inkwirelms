@@ -3,7 +3,8 @@ const {test}=require('node:test');const assert=require('node:assert/strict');con
 const first='11111111-1111-4111-8111-111111111111',second='22222222-2222-4222-8222-222222222222';
 test('the class dashboard shows the selected class and links to homework and lesson plans while preserving planner drafts',async()=>{
  const {defaults,generateLessons}=await import('../../dist/course-model.mjs');const {projectCalendar}=await import('../../dist/calendar-model.mjs');
- const course={...defaults('Literature & essays'),weeks:2,startDate:'2026-11-03'};course.lessons=generateLessons(course);
+ const course={...defaults('Literature & essays'),weeks:2,startDate:'2026-11-03'};course.lessons=generateLessons(course);course.lessons[1].goal='';
+ const suggestedGoal='Support an interpretation with a detail from the text.';
  const classes=[{id:first,name:'Literature & essays',membership:'owner',course,revision:1},{id:second,name:'Summer literature',membership:'teacher',course:{...course,title:'Summer literature',lessons:[]},revision:1}];
  const students=[{id:'a',name:'Alice Example',connected:true,parents:[{id:'p',name:'Parent Example'}],courses:[{id:first,name:'Literature & essays'}],attendance:{present:3,absent:1,recorded:4,rate:75}},{id:'b',name:'Ben Example',connected:false,parents:[],demoParent:true,attendance:{recorded:0,rate:null}}];
  const now=Date.UTC(2026,10,2,6);
@@ -17,7 +18,7 @@ test('the class dashboard shows the selected class and links to homework and les
   if(p==='/api/enrollment/learners')return route.fulfill({json:{learners:[]}});
   if(p.endsWith('/roster'))return route.fulfill({json:{students:p.includes(first)?students:[]}});
   if(p==='/api/classes/calendar')return route.fulfill({json:projectCalendar(classes,url.searchParams.get('from'),url.searchParams.get('to'),url.searchParams.get('timeZone'))});
-  if(p.endsWith('/timeline'))return route.fulfill({json:{teacher:true,serverNow:Date.now(),className:'Literature & essays',course:{...course,lessons:course.lessons.map((l,i)=>({...l,id:'legacy-'+(i+1),number:i+1,endsAt:Date.now()+86400000,report:null}))}}});
+  if(p.endsWith('/timeline'))return route.fulfill({json:{teacher:true,serverNow:Date.now(),className:'Literature & essays',course:{...course,lessons:course.lessons.map((l,i)=>({...l,id:'legacy-'+(i+1),number:i+1,endsAt:Date.now()+86400000,report:null,...(i===1?{goal:suggestedGoal,goalFromTranscript:true}:{})}))}}});
   if(p.endsWith('/overview'))return route.fulfill({json:{course:classes.find(c=>p.includes(c.id)).course,revision:1,serverNow:now}});
   if(p==='/api/assignments/classes/'+first)return route.fulfill({json:{assignments:[reading,alreadyReviewed,privateDraft]}});
   if(p==='/api/assignments/classes/'+second)return route.fulfill({json:{assignments:[]}});
@@ -72,6 +73,14 @@ test('the class dashboard shows the selected class and links to homework and les
   await next.getByRole('button',{name:'Open lesson plan'}).click();
   await page.locator('#course-form').waitFor({state:'visible'});
   assert.equal(await page.getByRole('tab',{name:'Course overview',exact:true}).getAttribute('aria-selected'),'true');
+  await page.getByRole('tab',{name:'Timeline',exact:true}).click();
+  const transcriptGoals=page.locator('.timeline-lesson[data-lesson-id="legacy-2"] .timeline-goals');
+  await transcriptGoals.getByText(suggestedGoal,{exact:true}).waitFor();
+  await transcriptGoals.getByRole('button',{name:'Edit learning goals'}).click();
+  const goalField=page.locator('#lesson-1-goal');
+  await goalField.waitFor();
+  assert.equal(await goalField.evaluate(el=>el===document.activeElement),true);
+  assert.equal(await goalField.inputValue(),suggestedGoal);
   await page.getByRole('tab',{name:'Students',exact:true}).click();await page.getByRole('rowheader',{name:'Alice Example'}).waitFor();
   assert.match(await page.locator('.student-table').innerText(),/75%/);assert.match(await page.locator('.student-table').innerText(),/3 \/ 4 recorded lessons/);
   assert.match(await page.locator('[data-student-row="b"]').innerText(),/Not recorded yet/);assert.match(await page.locator('[data-student-row="b"]').innerText(),/Not linked/);

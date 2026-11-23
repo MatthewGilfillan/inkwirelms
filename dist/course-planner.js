@@ -79,13 +79,27 @@ export function createCoursePlanner({ list, getClasses, status, problem, onSaved
     renderQuizStates();updateFeedbackButtons();
     if(focus){$('#planner-title').focus();$('#planner-title').scrollIntoView({block:'start'});}
   }
-  function editPlan(lessonIndex){
+  function editPlan(lessonIndex,goalEdit){
     if(!course || saving || assistant.isBusy() || quizSetup.isBusy() || preparation.isBusy())return;
+    if(goalEdit){
+      lessonIndex=course.lessons.findIndex((lesson,i)=>lessonKey(lesson,i)===goalEdit.lessonId);
+      if(lessonIndex<0){message('Reload the class to edit this lesson.');return;}
+    }
     $('[data-unit-reporting]').hidden=true;$('[data-schedule-screen]').hidden=true;$('#course-preparation').hidden=true;form.hidden=false;$('[data-course-overview]').hidden=true;$('[data-edit-unit-plan]').hidden=true;$('[data-preview-overview]').hidden=false;
     $('.overview-toolbar').hidden=false;$('#planner-title').textContent=savedCourse?'Edit unit plan':'Create unit plan';
     if(!editorsReady){editorsReady=true;assistant.open();quizSetup.load();}
     if(Number.isInteger(lessonIndex)){
-      const row=$(`[data-plan-lesson="${lessonIndex}"]`);if(row){row.open=true;row.querySelector('[data-lesson-field="title"]').focus();row.scrollIntoView({block:'start'});}
+      const row=$(`[data-plan-lesson="${lessonIndex}"]`);
+      if(row){
+        row.open=true;
+        const input=row.querySelector(goalEdit?'[data-lesson-field="goal"]':'[data-lesson-field="title"]');
+        if(goalEdit?.suggestion && !dirty && !input.value.trim() && goalEdit.suggestion.length<=input.maxLength){
+          input.value=goalEdit.suggestion;
+          setDirty();
+        }
+        input.focus();
+        if(!goalEdit)row.scrollIntoView({block:'start'});
+      }
     }else{$('#planner-title').focus();$('#planner-title').scrollIntoView({block:'start'});}
   }
   function editSchedule(){
@@ -314,10 +328,10 @@ export function createCoursePlanner({ list, getClasses, status, problem, onSaved
     } catch (e) { error(e.message); message('Your draft has not been saved.'); }
     finally { saving = false; form.querySelector('button[type=submit]').disabled = false; if(didSave){fill(savedCourse);showOverview(true);loadQuizStates();} updateFeedbackButtons(); }
   });
-  async function open(classId, button, lessonIndex) {
+  async function open(classId, button, lessonIndex, goalEdit) {
     if (root && currentId === classId && course) {
       onCourseLoaded?.({classId,course:savedCourse,now:serverTime+performance.now()-localTime});
-      if (Number.isInteger(lessonIndex)) editPlan(lessonIndex);
+      if (Number.isInteger(lessonIndex)||goalEdit) editPlan(lessonIndex,goalEdit);
       return;
     }
     assistant.reset(); quizSetup.reset(); preparation.reset();
@@ -334,8 +348,8 @@ export function createCoursePlanner({ list, getClasses, status, problem, onSaved
       fill(initial);if(result.course)showOverview();else editSchedule();loadQuizStates();
       message('');
       const summary = list.querySelector(`[data-course-status="${classId}"]`); if (result.course && summary) summary.textContent = courseSummary(result.course);
-      if (Number.isInteger(lessonIndex)) {
-        editPlan(lessonIndex);
+      if (Number.isInteger(lessonIndex)||goalEdit) {
+        editPlan(lessonIndex,goalEdit);
       }
     } catch (e) { if (generation !== token) return; onCourseLoaded?.({classId,error:e});message(e.message + (root ? ' Select Course overview again to retry.' : ' Close and reopen to try again.')); if (e.status === 401) problem(e); }
   }

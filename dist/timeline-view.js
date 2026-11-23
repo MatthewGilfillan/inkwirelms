@@ -1,4 +1,5 @@
 import {escape} from './workspace-shared.js';
+import {courseIcon} from './course-overview.js?v=20261123-class-settings';
 import {lessonTopic,timelineLessonDateTime} from './lesson-labels.mjs';
 
 export function teacherLessonHTML(lesson,course,{classId,editable=false}={}){
@@ -16,7 +17,7 @@ export function teacherLessonHTML(lesson,course,{classId,editable=false}={}){
         <div class="timeline-state"><span class="class-badge" data-lesson-status></span><small data-lesson-readiness></small></div>
       </header>
       ${lesson.rescheduledFrom?`<p class="planner-hint">Rescheduled from ${escape(timelineLessonDateTime(course,lesson.rescheduledFrom))}</p>`:''}
-      <section class="timeline-goals"><h4>Learning goals</h4><p>${escape(lesson.goal||'Add learning goals in the course overview.')}</p></section>
+      <section class="timeline-goals"><h4>Learning goals${lesson.goalFromTranscript?'<small class="timeline-goal-source">From transcript</small>':''}</h4><p>${escape(lesson.goal||'Add learning goals in the course overview.')}</p>${editable?`<button type="button" class="timeline-goal-edit" data-timeline-goal="${escape(lesson.id)}" aria-label="Edit learning goals" title="Edit learning goals">${courseIcon('pencil')}</button>`:''}</section>
       <div class="timeline-actions"><div class="timeline-actions-main">
         <button type="button" class="teacher-button secondary" data-timeline-feedback="${escape(lesson.id)}" disabled>Lesson feedback</button>
         <a class="teacher-button secondary timeline-quiz-action" href="${escape(standardsURL)}">Assess activity / standards</a>
