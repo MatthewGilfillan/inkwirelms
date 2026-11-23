@@ -39,6 +39,94 @@ dialog{width:min(480px,calc(100vw - 32px));max-height:calc(100dvh - 40px);overfl
   align-items: start;
 }
 .class-workspace-content { min-width: 0; }
+.class-dashboard {
+  --dashboard-border: var(--theme-line, #d8e3ee);
+  --dashboard-muted: var(--theme-muted, #526780);
+  --dashboard-accent: var(--class-highlight, #238673);
+  color: var(--theme-text, #152d46);
+}
+.class-dashboard > h2 { margin: 0 0 1rem; }
+.class-dashboard-top, .class-dashboard-detail {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+}
+.class-dashboard-detail { margin-top: 1rem; }
+.class-dashboard-card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: clamp(1rem, 2vw, 1.5rem);
+  border: 1px solid var(--dashboard-border);
+  border-radius: 16px;
+  background: var(--theme-panel, #fff);
+  box-shadow: 0 3px 10px #152d460b;
+}
+.class-dashboard-next {
+  border-color: var(--class-line, var(--dashboard-border));
+  background: linear-gradient(120deg, var(--class-panel, var(--theme-raised, #e8f7f3)), var(--theme-panel, #fff));
+}
+.class-dashboard-card h3 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin: 0 0 .85rem;
+  font-size: 1.03rem;
+}
+.class-dashboard-card h3 svg, .class-dashboard-link svg { flex: 0 0 auto; width: 20px; height: 20px; }
+.class-dashboard-card h3 svg { color: var(--dashboard-accent); }
+.class-dashboard-lesson { margin: 0 0 .5rem; font-size: clamp(1.25rem, 2vw, 1.7rem); font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.class-dashboard-time { display: flex; flex-wrap: wrap; gap: .35rem .9rem; margin: 0 0 .25rem; font-size: .88rem; font-weight: 600; }
+.class-dashboard-note { margin: 0 0 .6rem; color: var(--dashboard-muted); font-size: .78rem; line-height: 1.45; }
+.class-dashboard-link {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 40px;
+  border: 1px solid var(--dashboard-border);
+  border-radius: 9px;
+  padding: .55rem .7rem;
+  background: var(--theme-raised, #f2f7fb);
+  color: var(--theme-text, #203b56);
+  font: inherit;
+  font-size: .8rem;
+  font-weight: 600;
+  text-align: start;
+}
+.class-dashboard-link:hover { border-color: var(--dashboard-accent); }
+.class-dashboard-link:focus-visible { outline: 2px solid var(--dashboard-accent); outline-offset: 2px; }
+.class-dashboard-next .class-dashboard-link { margin-top: .9rem; }
+.class-dashboard-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+.class-dashboard-actions button { min-height: 57px; }
+.class-dashboard-actions button svg { color: var(--dashboard-accent); }
+.class-dashboard-student-list, .class-dashboard-review-list { list-style: none; margin: 0 0 .65rem; padding: 0; }
+.class-dashboard-student-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(36px, .8fr) auto;
+  align-items: center;
+  gap: .5rem;
+  min-height: 34px;
+  font-size: .8rem;
+}
+.class-dashboard-student-list li > strong, .class-dashboard-review-list strong { overflow-wrap: anywhere; }
+.class-dashboard-student-list li > span { text-align: end; font-variant-numeric: tabular-nums; }
+.class-dashboard-student-list small, .class-dashboard-unrecorded { color: var(--dashboard-muted); }
+.class-dashboard-unrecorded { grid-column: 2 / -1; }
+.class-dashboard-student-list progress { width: 100%; height: .5rem; accent-color: var(--dashboard-accent); }
+.class-dashboard-review-list button { width: 100%; margin-bottom: .4rem; background: transparent; }
+.class-dashboard-review-list small { display: block; margin-top: 2px; color: var(--dashboard-muted); font-weight: 400; }
+.class-dashboard-detail .class-dashboard-card > .class-dashboard-link { align-self: start; margin-top: auto; }
+[data-dashboard-review-count]:not(:empty) {
+  border-radius: 1rem;
+  background: var(--class-panel, var(--theme-raised, #e3f5ed));
+  padding: .15rem .55rem;
+  font-size: .78rem;
+}
+@media (max-width: 980px) {
+  .class-dashboard-top, .class-dashboard-detail { grid-template-columns: minmax(0, 1fr); }
+}
 .class-tab-list {
   display: flex;
   flex-direction: column;

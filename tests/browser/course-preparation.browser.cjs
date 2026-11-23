@@ -24,7 +24,7 @@ test('a selected PDF prepares a private course, resumes a failed quiz step and a
   return route.fulfill({status:404,json:{}});
  });
  try{
-  await page.goto((process.env.INKWIRE_TEST_BASE_URL||'http://127.0.0.1:8788')+'/teacher.html?view=classes');await page.getByRole('tab',{name:'Class dashboard',exact:true}).click();await page.locator('[data-prepare-course]').click();
+  await page.goto((process.env.INKWIRE_TEST_BASE_URL||'http://127.0.0.1:8788')+'/teacher.html?view=classes');await page.getByRole('tab',{name:'Course overview',exact:true}).click();await page.locator('[data-prepare-course]').click();
   await page.locator('[data-prep-start]:not([disabled])').waitFor();await page.locator('[data-prep-plan]').setInputFiles({name:'Crucible plan.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.7 sample plan')});
   await page.locator('[data-prep-minutes]').fill('50');await page.getByRole('button',{name:'Prepare whole course',exact:true}).click();await page.locator('[data-prep-status]').getByText(/Temporary provider failure/).waitFor();assert.equal(saved,null);assert.equal(attached,0);assert.equal(uploads,1);assert.equal(steps,2);
   await page.getByRole('button',{name:'Resume preparation',exact:true}).click();await page.locator('[data-prep-status]').getByText(/preparation complete/).waitFor();assert.equal(steps,3);assert.equal(uploads,1);assert.equal(attached,0);

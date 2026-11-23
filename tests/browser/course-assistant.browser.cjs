@@ -29,7 +29,7 @@ test('teacher previews, discards and accepts AI content without autosaving; stal
     }
     return route.fulfill({status:404,json:{}});
   });
-  async function open(){await page.getByRole('tab',{name:'Class dashboard',exact:true}).click();await openPlanner(page);}
+  async function open(){await page.getByRole('tab',{name:'Course overview',exact:true}).click();await openPlanner(page);}
   async function generate(){await page.locator('#ai-planning-brief').fill('Create an age-appropriate literature and essay course.');await page.getByRole('button',{name:'Generate suggestion',exact:true}).click();await page.locator('[data-ai-preview]').waitFor({state:'visible'});}
   try{
     await page.goto((process.env.INKWIRE_TEST_BASE_URL||'http://127.0.0.1:8788')+'/teacher.html?view=classes');await open();
@@ -51,7 +51,7 @@ test('teacher previews, discards and accepts AI content without autosaving; stal
     await page.getByText(/Drafting your suggestion/).waitFor();assert.equal(await page.locator('#lesson-0-title').isEnabled(),false);
     await page.getByRole('tab',{name:'Students',exact:true}).click();
     release.resolve();release=null;
-    await page.getByRole('tab',{name:'Class dashboard',exact:true}).click();await page.locator('[data-ai-preview]').waitFor({state:'visible'});
+    await page.getByRole('tab',{name:'Course overview',exact:true}).click();await page.locator('[data-ai-preview]').waitFor({state:'visible'});
     assert.equal(await page.locator('#lesson-0-title').inputValue(),'Teacher edit after preview');
     assert.equal(await page.locator('#lesson-0-title').isEnabled(),true);
     await page.setViewportSize({width:390,height:844});
