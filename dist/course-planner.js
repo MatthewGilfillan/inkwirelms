@@ -8,7 +8,7 @@ import {courseOverviewHTML,courseIcon} from './course-overview.js?v=20261123-cla
 import {createLessonQuiz} from './lesson-quiz.js?v=20261123-question-types';
 import {createCourseSchedule} from './course-schedule.js';
 import {lessonTiming,billingSchedule,applySchedule} from './schedule-model.mjs';
-import {createLessonFeedback} from './lesson-feedback.js?v=20261123-class-transcripts';
+import {createLessonFeedback} from './lesson-feedback.js?v=20261123-feedback-cleanup';
 import {lessonKey,lessonEnd,lessonStart} from './lesson-feedback-model.mjs';
 import { formats, useFormat } from './course-formats.mjs';
 import { api, escape } from './workspace-shared.js';

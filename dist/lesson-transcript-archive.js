@@ -34,9 +34,13 @@ export function createLessonTranscriptArchive({root, fileInput, uploadButton}) {
 
   function render() {
     const saved = state?.saved;
+    const canReadZoom = Boolean(state?.zoom?.meeting?.canReadTranscript);
     fileName.textContent = saved ? saved.filename + ' · Class files → Class transcripts' : 'Save a teacher-only copy in Class files → Class transcripts.';
-    zoomButton.hidden = !state?.zoom?.meeting?.canReadTranscript || Boolean(saved);
-    viewButton.hidden = download.hidden = !saved;
+    zoomButton.hidden = !canReadZoom || Boolean(saved);
+    viewButton.hidden = !saved && !canReadZoom;
+    viewButton.textContent = preview.hidden ? (saved ? 'View transcript' : 'View Zoom transcript') : 'Hide transcript';
+    viewButton.setAttribute('aria-expanded', String(!preview.hidden));
+    download.hidden = !saved;
     if (saved) download.href = saved.downloadURL;
     else download.removeAttribute('href');
     uploadButton.hidden = Boolean(saved);
@@ -50,8 +54,6 @@ export function createLessonTranscriptArchive({root, fileInput, uploadButton}) {
     busy = false;
     status.textContent = preview.textContent = '';
     preview.hidden = true;
-    viewButton.setAttribute('aria-expanded', 'false');
-    viewButton.textContent = 'View transcript';
     render();
   }
 
@@ -82,6 +84,8 @@ export function createLessonTranscriptArchive({root, fileInput, uploadButton}) {
 
   function saved(result) {
     state.saved = result.transcript;
+    preview.hidden = true;
+    preview.textContent = '';
     status.textContent = 'Transcript saved in Class files → Class transcripts.';
   }
 
@@ -104,19 +108,23 @@ export function createLessonTranscriptArchive({root, fileInput, uploadButton}) {
     if (!preview.hidden) {
       preview.hidden = true;
       preview.textContent = '';
-      viewButton.textContent = 'View transcript';
-      viewButton.setAttribute('aria-expanded', 'false');
       return;
     }
-    status.textContent = 'Loading saved transcript…';
-    const response = await fetch(context.saved.downloadURL, {credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(15000)});
-    if (!response.ok) throw Error('Could not open the saved transcript. Check Class files and try again.');
-    const text = await response.text();
+    let text;
+    if(context.saved){
+      status.textContent = 'Loading saved transcript…';
+      const response = await fetch(context.saved.downloadURL, {credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(15000)});
+      if (!response.ok) throw Error('Could not open the saved transcript. Check Class files and try again.');
+      text = await response.text();
+    }else{
+      status.textContent = 'Loading transcript from Zoom…';
+      const result = await api(context.zoomPath, {action:'read-transcript',
+        expectedUserId:context.zoom.userId, revision:context.zoom.meeting.revision}, {timeoutMs:90000});
+      text = result.text;
+    }
     if (!live()) return;
     preview.textContent = text;
     preview.hidden = false;
-    viewButton.textContent = 'Hide transcript';
-    viewButton.setAttribute('aria-expanded', 'true');
     status.textContent = '';
   });
   fileInput.addEventListener('change', render);

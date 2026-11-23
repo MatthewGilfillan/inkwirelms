@@ -134,7 +134,7 @@ html[data-lms-theme=dark] .timeline-meeting-details>summary{color:#c1cfe0}
 html[data-lms-theme=dark] .timeline-compact .timeline-details{border-color:#43556c}
 html[data-lms-theme=dark] .timeline-compact .timeline-item-label{color:#b9c8d9}
 html[data-lms-theme=dark] :is(.timeline-schedule,.timeline-view-toolbar p){color:#b9c8d9}
-html[data-lms-theme=dark] .timeline-zoom-compact .zoom-action-group>a.teacher-button{color:#163c38!important}
+html[data-lms-theme=dark] :is(.timeline-zoom,.zoom-review) .zoom-recording-action{background:var(--class-panel,var(--theme-panel,#162237))!important;color:var(--class-text,var(--theme-text,#e8effb))!important}
 html[data-lms-theme=dark] .timeline-count{background:#35475f;color:#dce6f5}
 html[data-lms-theme=dark] :is(.timeline-evidence-card,.timeline-evidence-dialog){background:#16263c;color:#e6edf8;border-color:#52627a}
 html[data-lms-theme=dark] .timeline-evidence-caption small{color:#b9c8d9}
@@ -147,7 +147,7 @@ html[data-lms-theme=dark] .timeline-evidence-caption small{color:#b9c8d9}
 [data-class-theme] .timeline-zoom .teacher-button:hover{background:var(--class-companion-panel)!important;color:var(--class-companion-ink)!important}
 .zoom-review{box-sizing:border-box;width:min(800px,calc(100vw - 24px));max-height:90dvh;overflow:auto;padding:24px;background:var(--theme-panel,#fff);color:var(--theme-text,#18344e);border:1px solid var(--theme-line,#d2dfe8);border-radius:16px}
 .zoom-review h2{padding-right:42px}.zoom-review h3{font-size:15px;margin:0 0 10px}.zoom-review>section{padding:18px 0;border-top:1px solid var(--theme-line,#d2dfe8)}.zoom-review p:empty{display:none}
-.zoom-transcript-text{max-height:48dvh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-family:inherit;font-size:14px;line-height:1.7;background:var(--theme-bg,#f4f7f9);padding:16px;border-radius:10px}.zoom-review::backdrop{background:#11223470;backdrop-filter:blur(3px)}
+.zoom-review::backdrop{background:#11223470;backdrop-filter:blur(3px)}
 
 .lesson-transcript-archive pre {
   max-height: 28rem;

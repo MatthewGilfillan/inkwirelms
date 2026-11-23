@@ -19,14 +19,17 @@ export async function openWeeklyZoom({classId,onChanged=()=>{},onError=()=>{}}){
 const zoomIcon='<svg class="zoom-video-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#0b5cff"/><rect x="4.5" y="8" width="10" height="8" rx="1.5" fill="#fff"/><path d="m15.5 10 4-2.5v9l-4-2.5Z" fill="#fff"/></svg>';
 const filmIcon='<svg class="zoom-video-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4m-4 6h4m10-6h4m-4 6h4M7 12h10"/></svg>';
 const transcriptIcon='<svg class="zoom-video-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1v4M8 2v4m5-4v4M7 9h6m-6 4h4m-4 4h2"/><path d="m11 20 1-4 7-7a1.5 1.5 0 0 1 2 2l-7 7-3 2Zm6-9 2 2"/></svg>';
+function recordingAction(recordingURL){
+ let recording='';
+ try{recording=zoomURL(recordingURL||'',{recording:true});}catch{}
+ return recording?`<a class="teacher-button zoom-join-action zoom-recording-action" href="${escape(recording)}" target="_blank" rel="noopener noreferrer">${filmIcon}Watch Zoom recording</a>`:'';
+}
 function zoomAction(meeting,lesson={},teacher=false,now=Date.now()){
  const tone=timelineState(lesson,now).tone;
  if(tone==='cancelled')return '<span class="planner-hint">Lesson cancelled</span>';
  if(tone==='past'||meeting?.state==='ended'){
-  let recording='';
-  try{recording=zoomURL(meeting?.recordingURL||'',{recording:true});}catch{}
-  const watch=recording?`<a class="teacher-button zoom-join-action" href="${escape(recording)}" target="_blank" rel="noopener noreferrer">${filmIcon}Watch Zoom recording</a>`:'';
-  return watch+`<button type="button" class="teacher-button secondary zoom-review-action" data-zoom-review>${filmIcon}${teacher?'Recording & transcript':'Recording & recap'}${transcriptIcon}</button>`;
+  const watch=recordingAction(meeting?.recordingURL);
+  return teacher?watch:watch+`<button type="button" class="teacher-button secondary zoom-review-action" data-zoom-review>${filmIcon}Recording &amp; recap${transcriptIcon}</button>`;
  }
  return meeting?.meetingId&&meeting.joinURL?`<a class="teacher-button zoom-join-action" href="${escape(meeting.joinURL)}" target="_blank" rel="noopener noreferrer">${zoomIcon}Join Meeting</a>`:'<span class="planner-hint">No meeting added</span>';
 }
@@ -59,21 +62,13 @@ export function mountZoomMeeting({root,classId,lesson,teacher=false,compact=fals
  }
  render(lesson.zoom);
  async function openReview(trigger){
-  const dialog=document.createElement('dialog');dialog.className='teacher-dialog zoom-review';dialog.setAttribute('aria-label',teacher?'Recording and transcript':'Recording and recap');dialog.innerHTML='<h2>Lesson recording</h2><p role="status">Checking availability…</p>';document.body.append(dialog);dialog.showModal();dialog.addEventListener('close',()=>{dialog.remove();if(trigger.isConnected)trigger.focus();});
+  const dialog=document.createElement('dialog');dialog.className='teacher-dialog zoom-review';dialog.setAttribute('aria-label','Recording and recap');dialog.innerHTML='<h2>Lesson recording</h2><p role="status">Checking availability…</p>';document.body.append(dialog);dialog.showModal();dialog.addEventListener('close',()=>{dialog.remove();if(trigger.isConnected)trigger.focus();});
   try{
    const state=await api(path),meeting=state.meeting;
    if(!dialog.isConnected)return;
-   dialog.innerHTML=`<button type="button" class="teacher-close" aria-label="Close lesson recording">×</button><h2>${teacher?'Recording & transcript':'Recording & recap'}</h2><p class="planner-hint">${escape(lesson.title||'Completed lesson')}</p><section><h3>Recording</h3><div data-review-recording></div></section>${teacher?`<section><h3>Transcript</h3>${meeting?.canReadTranscript?'<button type="button" class="teacher-button secondary" data-load-transcript>View transcript</button><p class="planner-hint">Loaded securely from Zoom when you open it.</p>':'<p>No accessible transcript is linked to this lesson yet.</p>'}<p role="status" aria-live="polite" data-transcript-status></p><pre class="zoom-transcript-text" data-transcript-text tabindex="0" aria-label="Lesson transcript" hidden></pre></section>`:''}${meeting?.recapSummary?'<section><h3>Class Summary</h3><div data-review-recap></div></section>':''}`;
-   const recording=dialog.querySelector('[data-review-recording]');
-   function showRecording(url){recording.replaceChildren();if(url){const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.className='teacher-button zoom-join-action';link.innerHTML=filmIcon+'Watch Zoom recording';recording.append(link);}else recording.textContent='No recording is available for this lesson yet.';}
-   showRecording(meeting?.recordingURL);
+   dialog.innerHTML=`<button type="button" class="teacher-close" aria-label="Close lesson recording">×</button><h2>Recording &amp; recap</h2><p class="planner-hint">${escape(lesson.title||'Completed lesson')}</p><section><h3>Recording</h3><div>${recordingAction(meeting?.recordingURL)||'No recording is available for this lesson yet.'}</div></section>${meeting?.recapSummary?'<section><h3>Class Summary</h3><div data-review-recap></div></section>':''}`;
    if(meeting?.recapSummary)renderSummary(dialog.querySelector('[data-review-recap]'),meeting.recapSummary);
    dialog.querySelector('.teacher-close').onclick=()=>dialog.close();
-   const load=dialog.querySelector('[data-load-transcript]');if(load)load.onclick=async()=>{
-    load.disabled=true;const status=dialog.querySelector('[data-transcript-status]');status.textContent='Loading transcript from Zoom…';
-    try{const transcript=await api(path,{action:'read-transcript',expectedUserId:state.userId,revision:meeting.revision});if(!dialog.isConnected)return;const text=dialog.querySelector('[data-transcript-text]');text.textContent=transcript.text;text.hidden=false;load.hidden=true;status.textContent='Transcript ready.';if(transcript.recordingURL)showRecording(transcript.recordingURL);}
-    catch(error){if(dialog.isConnected){status.textContent=error.message;load.disabled=false;}}
-   };
   }catch(error){if(dialog.isConnected){dialog.innerHTML='<button type="button" class="teacher-close" aria-label="Close lesson recording">×</button><h2>Lesson recording</h2><p role="status"></p>';dialog.querySelector('[role=status]').textContent=error.message;dialog.querySelector('.teacher-close').onclick=()=>dialog.close();}}
  }
  async function openSettings(){
