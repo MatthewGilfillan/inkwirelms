@@ -40,6 +40,8 @@ test('create timetable, cross out two weeks, preserve session details, share a f
     await page.getByRole('button',{name:'Edit lesson 1',exact:true}).click();await page.locator('#lesson-0-goal').fill('Explore the author’s background.');await page.getByRole('button',{name:'Save course overview',exact:true}).click();await page.locator('[data-course-overview]').waitFor({state:'visible'});await page.locator('[data-course-overview]').getByText('Explore the author’s background.',{exact:true}).waitFor();
     await page.getByRole('button',{name:'Edit timetable',exact:true}).click();await page.locator('[data-class-setup] [data-day="5"]').check();await page.locator('[data-class-setup] [data-day="1"]').uncheck();await page.locator('[data-class-setup] [data-day="6"]').check();
     const setup=page.locator('[data-class-setup]');await setup.locator('[data-setup="lessonCount"]').fill('8');await setup.locator('[data-setup="startDate"]').fill('2027-01-01');await setup.locator('[data-setup="endDate"]').fill('2027-01-30');await setWheel(setup.locator('[data-setup-day="5"] [data-day-time]'),'18:00');await setWheel(setup.locator('[data-setup-day="6"] [data-day-time]'),'10:00');await setWheel(setup.locator('[data-setup-day="6"] [data-day-minutes]'),'60');
+    await setup.locator('.setup-billing summary').click();
+    await setup.locator('[data-setup=billingMode]').selectOption('packs');
     await setup.getByRole('button',{name:'Review calendar',exact:true}).click();await setup.getByRole('button',{name:'Skip week of 2027-01-04',exact:true}).click();
     await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.screenshot({path:'/tmp/inkwire-setup-mobile.png',fullPage:true});
     await page.getByRole('button',{name:'Save timetable',exact:true}).click();await page.locator('[data-course-overview]').waitFor({state:'visible'});
@@ -48,6 +50,14 @@ test('create timetable, cross out two weeks, preserve session details, share a f
     await lesson.getByRole('heading',{name:'Saturday January 2, 2027 - 10:00-11:00',exact:true}).waitFor();
     assert.equal(await lesson.locator('.timeline-number').textContent(),'2');
     assert.equal(await lesson.getByText('Week 1 Lesson 2',{exact:true}).count(),0);
+    assert.equal(await lesson.getByText('Class billing',{exact:true}).count(),0);
+    await page.getByRole('tab',{name:'Students',exact:true}).click();
+    const billing=page.locator('#class-student-billing');
+    await billing.getByText('Class billing',{exact:true}).click();
+    await billing.getByText(/Pack 1 · lesson 8 of 8/).waitFor();
+    await billing.getByRole('button',{name:'Edit timetable billing',exact:true}).click();
+    await setup.locator('[data-setup=billingMode]').waitFor();
+    assert.equal(await setup.locator('[data-setup=billingMode]').inputValue(),'packs');
     await page.getByRole('tab',{name:'Class files',exact:true}).click();await page.getByRole('button',{name:'Class transcripts',exact:true}).waitFor();
     await page.locator('[data-files-input]').setInputFiles({name:'Reading guide.txt',mimeType:'text/plain',buffer:Buffer.from('Original reading guide for this test.')});await page.getByRole('button',{name:'Upload files',exact:true}).click();await page.getByRole('heading',{name:'Reading guide.txt',exact:true}).waitFor();
     assert.equal(f.db.prepare('SELECT student_download FROM class_files WHERE class_id=?').get(row.id).student_download,0);

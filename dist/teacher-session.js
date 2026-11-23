@@ -6,14 +6,16 @@ import {createAssignments} from './assignments-workspace.js?v=20261123-class-tra
 import {createAssessmentWorkspace} from './assessment-workspace.js?v=20261118-class-identity';
 import {createClassSetup} from './class-setup.js?v=20261103-standards';
 import {createClassFiles} from './class-files.js?v=20261123-class-transcripts';
-import {createMemberCourse} from './member-course.js?v=20261123-lesson-headings';
+import {createMemberCourse} from './member-course.js?v=20261123-student-billing';
 import {api,escape,copy,signOut,requestId} from './workspace-shared.js';
-import {createCoursePlanner} from './course-planner.js?v=20261123-question-types';
+import {createCoursePlanner} from './course-planner.js?v=20261123-student-billing';
 import {courseIcon} from './course-overview.js?v=20261123-class-settings';
 import {unitMeter} from './learning-workspace.js?v=20261108-segments';
 import {createTeacherCalendar} from './teacher-calendar.js?v=20261119-class-palettes';
 import {createTeacherToday} from './teacher-today.js?v=20261119-class-palettes';
 import {createClassDashboard} from './class-dashboard.js?v=20261123-class-dashboard';
+import {billingSchedule} from './schedule-model.mjs';
+import {lessonKey} from './lesson-feedback-model.mjs';
 const $=selector=>document.querySelector(selector);
 const list=$('#class-list'),status=$('#dashboard-status'),retry=$('#retry-classes');
 let loading=false,createRequestId='',addRequestId='',classrooms=[],returnFocus,addingClass='',sharing=null;
@@ -67,7 +69,11 @@ list.innerHTML=`<div id="class-empty" class="empty-classes" hidden><h2>No classe
       </details>
     </div>
     <div class="class-workspace-content">
-  ${tabs.map(([id,label])=>`<section id="class-panel-${id}" role="tabpanel" aria-labelledby="class-tab-${id}" ${id==='dashboard'?'':'hidden'}>${id==='students'?`<div class="roster-heading"><div><h2>Students</h2><p id="roster-count"></p></div><div class="teacher-actions"><button type="button" class="teacher-button" id="class-add-student">+ Add student</button><button type="button" class="teacher-button secondary" id="class-invite-students">Invite students</button></div></div><label class="roster-search" for="student-search">Find a student<input id="student-search" type="search" placeholder="Search by name" autocomplete="off"></label><p class="roster-key">Attendance is based on published lesson assessments. Unrecorded lessons are excluded. Submission and marking queues are available in Assignments.</p><div id="selected-roster" aria-live="polite"></div><div class="teacher-actions roster-footer"><button type="button" class="text-button" id="class-demo-parents">Set up demo parent profiles</button><button type="button" class="text-button" id="class-refresh-roster">Refresh students</button></div>`:''}</section>`).join('')}
+  ${tabs.map(([id,label])=>`<section id="class-panel-${id}" role="tabpanel" aria-labelledby="class-tab-${id}" ${id==='dashboard'?'':'hidden'}>${id==='students'?`<div class="roster-heading"><div><h2>Students</h2><p id="roster-count"></p></div><div class="teacher-actions"><button type="button" class="teacher-button" id="class-add-student">+ Add student</button><button type="button" class="teacher-button secondary" id="class-invite-students">Invite students</button></div></div><label class="roster-search" for="student-search">Find a student<input id="student-search" type="search" placeholder="Search by name" autocomplete="off"></label><p class="roster-key">Attendance is based on published lesson assessments. Unrecorded lessons are excluded. Submission and marking queues are available in Assignments.</p><div id="selected-roster" aria-live="polite"></div><div class="teacher-actions roster-footer"><button type="button" class="text-button" id="class-demo-parents">Set up demo parent profiles</button><button type="button" class="text-button" id="class-refresh-roster">Refresh students</button></div>
+    <details class="class-student-billing" id="class-student-billing" hidden>
+      <summary>Class billing</summary>
+      <div><button type="button" class="teacher-button secondary" id="edit-class-billing">Edit timetable billing</button><p data-billing-empty hidden>No class billing arrangement set.</p><ul data-billing-lessons></ul></div>
+    </details>`:''}</section>`).join('')}
     </div>
   </div>
 </div>`;
@@ -88,12 +94,32 @@ classSettings.addEventListener('keydown',event=>{
   }
 });
 const classDashboard = createClassDashboard({root:$('#class-panel-dashboard'), onAction:classDashboardAction, problem});
+const classBilling=$('#class-student-billing');
+const billingDate=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+function renderClassBilling(course){
+  classBilling.hidden=!course;
+  if(!course)return;
+  const hasBilling=['packs','monthly'].includes(course.billingMode);
+  classBilling.querySelector('[data-billing-empty]').hidden=hasBilling;
+  const schedule=hasBilling?billingSchedule(course):null;
+  classBilling.querySelector('[data-billing-lessons]').innerHTML=schedule?course.lessons.map((lesson,index)=>{
+    const entry=schedule.get(lessonKey(lesson,index));
+    const date=entry.date?' · '+billingDate.format(new Date(entry.date+'T12:00:00Z')):'';
+    return `<li><span>Lesson ${index+1}${escape(date)}</span><strong>${escape(entry.label)}</strong></li>`;
+  }).join(''):'';
+}
+$('#edit-class-billing').onclick=async event=>{
+  const classId=activeClassId;
+  await openCourseTab(classId,event.currentTarget);
+  if(activeClassId===classId&&activeTab==='overview')coursePlanner.editBilling();
+};
 function renderClassProgress({classId,course,now,error}){
   if(classId!==activeClassId)return;
   if(course){const row=classrooms.find(c=>c.id===classId);if(row)row.classPalette=course.classPalette||null;renderClassHeading();}
   progressVersion++;
   $('#selected-class-progress').innerHTML=error?'<p class="class-progress-message">Course progress unavailable.</p>':course?unitMeter(course,now):'<p class="class-progress-message">Save a timetable to see course progress.</p>';
   classDashboard.showCourse({course,now,error});
+  renderClassBilling(course);
 }
 async function loadClassProgress(classId){
   const version=++progressVersion;
@@ -184,12 +210,13 @@ async function selectClass(id){
   if(classFiles.isBusy()){status.textContent='Wait for the file upload or sharing change to finish.';return false;}
   if(!classAssessment.canLeave()||!coursePlanner.canLeave()){$('#selected-class').value=activeClassId;return false;}
   classSettings.open=false;
+  classBilling.open=false;classBilling.hidden=true;
   coursePlanner.reset();classDashboard.clear();teacherTimeline.clear();classCalendar.clear();classFiles.clear();assignments.clear();classAssessment.clear();
   progressVersion++;activeClassId=id;loadOrganisationBranding(currentView==='classes'?id:'');$('#selected-class-progress').innerHTML='<p class="class-progress-message">Loading course progress…</p>';$('#student-search').value='';$('#selected-roster').textContent='Loading students…';$('#roster-count').textContent='';renderClassHeading();
   const query=new URLSearchParams(location.search),requestedTab=query.get('tab');
   await showClassTab(classTabs.get(id)||(query.get('class')===id&&tabs.some(([tab])=>tab===requestedTab)?requestedTab:'dashboard'));
   if(activeClassId!==id)return false;
-  if(!['overview','dashboard'].includes(activeTab))loadClassProgress(id);
+  if(!['overview','dashboard','students'].includes(activeTab))loadClassProgress(id);
   if(!['students','dashboard'].includes(activeTab))loadRoster(id);
   return true;
 }
@@ -206,7 +233,7 @@ async function showClassTab(tab,button,lessonIndex){
   if(tab==='dashboard')await refreshClassDashboard(activeClassId);
   if(tab==='assessment')await classAssessment.refresh();
   if(tab==='assignments')return assignments.load(activeClassId);
-  if(tab==='students')await loadRoster(activeClassId);
+  if(tab==='students')await Promise.all([loadRoster(activeClassId),loadClassProgress(activeClassId)]);
   if(tab==='overview')await coursePlanner.open(activeClassId,button,lessonIndex);
   if(tab==='files')await classFiles.open(activeClassId);
   if(tab==='calendar')await classCalendar.refresh();

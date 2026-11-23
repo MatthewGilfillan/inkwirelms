@@ -95,6 +95,12 @@ export function createCoursePlanner({ list, getClasses, status, problem, onSaved
     $('[data-unit-reporting]').hidden=true;timetable.fill(draft);$('[data-schedule-screen]').hidden=false;form.hidden=true;$('[data-course-overview]').hidden=true;$('#course-preparation').hidden=true;$('.overview-toolbar').hidden=true;
     $('[data-cancel-timetable]').hidden=!savedCourse;$('#planner-title').textContent=savedCourse?'Class timetable':'Set up your class';$('[data-timetable-error]').textContent='';
   }
+  function editBilling(){
+    editSchedule();
+    const field=$('[data-schedule-screen]').hidden?$('#course-billing'):$('[data-class-setup] [data-setup=billingMode]');
+    for(let group=field?.closest('details');group;group=group.parentElement.closest('details'))group.open=true;
+    field?.focus();
+  }
   $('[data-edit-schedule]').onclick=editSchedule;
   $('[data-cancel-timetable]').onclick=()=>{if(timetable.isDirty()&&!confirm('Discard these unsaved timetable changes?'))return;dirty=false;fill(savedCourse);showOverview(true);};
   $('[data-save-timetable]').onclick=async()=>{
@@ -335,7 +341,7 @@ export function createCoursePlanner({ list, getClasses, status, problem, onSaved
   }
   if (!root) list.addEventListener('click', event => { const button = event.target.closest('[data-plan-course]'); if (button) open(button.dataset.planCourse, button); });
   window.addEventListener('beforeunload', event => { if ((dirty||reportingEditor?.isDirty()||reportingEditor?.isBusy()) && isOpen()) { event.preventDefault(); event.returnValue = ''; } });
-  return { isOpen, open, editReporting, editStandards:()=>{editSchedule();$('[data-class-setup] [data-setup-assessment]').scrollIntoView({block:'start'});$('[data-class-setup] [data-standards-primary]').focus({preventScroll:true});}, prepare:()=>{$('[data-prepare-course]').click();}, hasUnsavedChanges: () => reportingEditor?.isDirty() || reportingEditor?.isBusy() || dirty || saving || assistant.isBusy() || quizSetup.isBusy() || preparation.isBusy(),
+  return { isOpen, open, editReporting, editBilling, editStandards:()=>{editSchedule();$('[data-class-setup] [data-setup-assessment]').scrollIntoView({block:'start'});$('[data-class-setup] [data-standards-primary]').focus({preventScroll:true});}, prepare:()=>{$('[data-prepare-course]').click();}, hasUnsavedChanges: () => reportingEditor?.isDirty() || reportingEditor?.isBusy() || dirty || saving || assistant.isBusy() || quizSetup.isBusy() || preparation.isBusy(),
     canLeave() {
       if (reportingEditor?.isBusy() || saving || (assistant.isBusy() || quizSetup.isBusy() || preparation.isBusy())) { status.textContent = 'Wait for the course save or AI suggestion to finish before switching classes.'; return false; }
       return !(dirty||reportingEditor?.isDirty()) || confirm('Switch classes without saving this course overview? Your unsaved changes will be lost.');

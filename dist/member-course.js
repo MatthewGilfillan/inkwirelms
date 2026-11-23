@@ -109,8 +109,7 @@ export function createMemberCourse({teacher=false,parent=false,root=null,onEditL
         if(data.teacher){
           const students=new Set([...(lesson.quiz?.results||[]),...(lesson.report?.assessments||[])].map(s=>s.learnerId));
           reportRoot.innerHTML=`${lesson.report?.summary?'<details class="timeline-details"><summary>Class Summary</summary><div data-teacher-recap></div></details>':''}
-            <details class="timeline-details timeline-assessments"><summary>Student assessments${students.size?` <span class="timeline-count">${students.size}</span>`:''}</summary><div>${teacherStudentHTML(lesson)}</div></details>
-            ${lesson.billing?`<details class="timeline-details"><summary>Class billing</summary><p>${escape(lesson.billing)}</p></details>`:''}`;
+            <details class="timeline-details timeline-assessments"><summary>Student assessments${students.size?` <span class="timeline-count">${students.size}</span>`:''}</summary><div>${teacherStudentHTML(lesson)}</div></details>`;
           if(lesson.report?.summary)renderSummary(reportRoot.querySelector('[data-teacher-recap]'),lesson.report.summary);
         }else if(lesson.report)renderLessonReport(reportRoot,lesson.report,lesson.homework,lesson.report.assessment,{parent:parent||data.demo,includeHomework:false});
       }

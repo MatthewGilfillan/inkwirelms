@@ -12,13 +12,7 @@ test('timeline shows every lesson, opens at last taught, and preserves class ide
   assert.ok(await page.locator('.timeline-title h3[title^="Time zone:"]').first().getAttribute('title'),'time zone stays available on lesson times');
   const taught=page.locator('[data-lesson-id="focus-1"]'),upcoming=page.locator('[data-lesson-id="focus-2"]');
   assert.equal(await taught.getAttribute('data-timeline-tone'),'past');assert.equal(await upcoming.getAttribute('data-timeline-tone'),'upcoming');
-  const billing=taught.locator('details').filter({has:page.getByText('Class billing',{exact:true})});
-  const pack=billing.getByText(/Pack 1 · lesson 2 of 8/);
-  assert.equal(await pack.isVisible(),false);
-  await billing.getByText('Class billing',{exact:true}).evaluate(summary=>summary.click());
-  assert.equal(await pack.isVisible(),true);
-  await billing.getByText('Class billing',{exact:true}).evaluate(summary=>summary.click());
-
+  assert.equal(await taught.getByText('Class billing',{exact:true}).count(),0);
   await page.waitForFunction(()=>Math.abs(document.querySelector('[data-lesson-id="focus-1"]').getBoundingClientRect().top-16)<2);
   assert.equal(await taught.evaluate(el=>getComputedStyle(el).getPropertyValue('--class-accent').trim()),'#2366a1');
   assert.notEqual(await taught.locator('[data-lesson-status]').evaluate(el=>getComputedStyle(el).backgroundColor),await upcoming.locator('[data-lesson-status]').evaluate(el=>getComputedStyle(el).backgroundColor));
