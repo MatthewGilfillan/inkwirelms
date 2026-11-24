@@ -5,6 +5,7 @@ import {handleNotebooks} from './notebooks.mjs';
 import {emptyDocument,documentText,cleanDocument} from '../src/notebook-model.mjs';
 import {seedState,encodeState,decodeState,mergeState} from '../src/notebook-sync.mjs';
 import {assignmentCounts} from '../dist/assignment-model.mjs';
+import {lessonEnd,lessonKey} from '../dist/lesson-feedback-model.mjs';
 import {suggestAssignments} from './assignment-suggestions.mjs';
 
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/,ID=/^[a-zA-Z0-9-]{1,120}$/;
@@ -16,6 +17,26 @@ const attemptKey=(cid,aid,lid,attempt)=>`assignments/${cid}/${aid}/${lid}/${atte
 async function read(env,key){const object=await env.WORKSHEETS.get(key);return object?{value:JSON.parse(new TextDecoder().decode(await object.arrayBuffer())),etag:object.etag}:null;}
 async function store(env,key,value,etag){const result=await env.WORKSHEETS.put(key,JSON.stringify(value),{onlyIf:etag?{etagMatches:etag}:{etagDoesNotMatch:'*'},httpMetadata:{contentType:'application/json'}});if(result===null)throw issue('This work changed in another window. Refresh and try again.',409,'CONFLICT');return result;}
 async function classIndex(env,cid){return await read(env,indexKey(cid))||{value:{assignments:[]},etag:null};}
+async function assignmentLessons(env,cid,course){
+ const now=Date.now(),past=[];
+ const lessons=(course?.lessons||[]).map((lesson,index)=>{
+  const id=lessonKey(lesson,index);
+  if(lesson.status!=='cancelled'){
+   try{
+    const endsAt=lessonEnd(course,lesson);
+    if(Number.isFinite(endsAt)&&endsAt<=now)past.push({id,endsAt});
+   }catch{/* A lesson without valid timing can still be linked explicitly. */}
+  }
+  return {id,number:index+1,title:lesson.title,status:lesson.status};
+ });
+ if(!past.length)return {lessons,suggestedLesson:null};
+ const {results}=await env.DB.prepare(`SELECT lesson_id FROM lesson_feedback WHERE class_id=? AND published IS NOT NULL
+  UNION SELECT lesson_id FROM zoom_lessons WHERE class_id=? AND meeting_state='ended'`).bind(cid,cid).all();
+ const confirmed=new Set(results.map(row=>row.lesson_id));
+ past.sort((a,b)=>b.endsAt-a.endsAt);
+ const taught=past.find(lesson=>confirmed.has(lesson.id));
+ return {lessons,suggestedLesson:{id:(taught||past[0]).id,confirmed:Boolean(taught)}};
+}
 async function access(env,user,cid){
  const teacher=user.requestedRole==='teacher';
  const classroom=await env.DB.prepare(`SELECT c.id,c.name FROM classes c WHERE c.id=? AND c.deleted_at IS NULL AND ${teacher?'(c.owner_id=? OR EXISTS (SELECT 1 FROM class_teachers t WHERE t.class_id=c.id AND t.user_id=?))':user.requestedRole==='parent'?'EXISTS (SELECT 1 FROM class_students s JOIN learner_parents p ON p.learner_id=s.learner_id WHERE s.class_id=c.id AND p.parent_id=?)':'EXISTS (SELECT 1 FROM class_students s JOIN learners l ON l.id=s.learner_id WHERE s.class_id=c.id AND l.user_id=?)'}`).bind(cid,user.id,...(teacher?[user.id]:[])).first();
@@ -78,8 +99,12 @@ export async function handleAssignments(request,env,user,{readJSON}){
   if(kind!=='classes'||!UUID.test(cid||''))throw issue('Not found.',404);
   const scope=await access(env,user,cid),stored=await classIndex(env,cid),index=stored.value;
   if(parts.length===2&&request.method==='GET'){
-   const courseRow=await env.DB.prepare('SELECT content FROM course_overviews WHERE class_id=?').bind(cid).first(),course=courseRow?JSON.parse(courseRow.content):null;
-   return json({assignments:index.assignments.filter(a=>scope.teacher||a.state==='active'&&a.recipients.some(r=>scope.own.some(s=>s.id===r.learnerId))).map(a=>projection(a,scope)),...(scope.teacher?{students:scope.roster.map(({id,name})=>({id,name})),lessons:(course?.lessons||[]).map((l,i)=>({id:l.id||'legacy-'+(i+1),title:l.title})),timeZone:course?.timeZone||'UTC',aiAvailable:env.OPENAI_PLANNING_ENABLED==='true'&&Boolean(env.OPENAI_API_KEY)}:{}),userId:user.id});
+   const assignments=index.assignments.filter(a=>scope.teacher||a.state==='active'&&a.recipients.some(r=>scope.own.some(s=>s.id===r.learnerId))).map(a=>projection(a,scope));
+   if(!scope.teacher)return json({assignments,userId:user.id});
+   const row=await env.DB.prepare('SELECT content FROM course_overviews WHERE class_id=?').bind(cid).first(),course=row?JSON.parse(row.content):null;
+   return json({assignments,userId:user.id,className:scope.classroom.name,students:scope.roster.map(({id,name})=>({id,name})),
+    ...await assignmentLessons(env,cid,course),timeZone:course?.timeZone||'UTC',
+    aiAvailable:env.OPENAI_PLANNING_ENABLED==='true'&&Boolean(env.OPENAI_API_KEY)});
   }
   let a=aid?find(index,aid,scope):null;
   if(a&&sub==='submissions'){

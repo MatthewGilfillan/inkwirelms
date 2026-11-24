@@ -44,7 +44,31 @@ test('withdrawn learners cannot access snapshots and family never sees classmate
 });
 test('queue is chronological for unmarked students and counts never count notebook pages',async()=>{
  const {assignmentCounts,markingQueue,nextUnmarked}=await import('../dist/assignment-model.mjs');const recipients=[{learnerId:'a',name:'A',status:'submitted',submittedAt:20},{learnerId:'b',name:'B',status:'submitted',submittedAt:10},{learnerId:'c',name:'C',status:'reviewed',submittedAt:1},{learnerId:'d',name:'D',status:'revision',submittedAt:5}];
- assert.deepEqual(markingQueue(recipients).map(r=>r.learnerId),['b','a','c']);assert.equal(nextUnmarked(markingQueue(recipients),0),1);assert.deepEqual(markingQueue(recipients,'outstanding').map(r=>r.learnerId),['d']);assert.deepEqual(assignmentCounts({recipients},recipients.map(r=>({id:r.learnerId}))),{total:4,submitted:3,outstanding:1,reviewed:1,unmarked:2});
+ assert.deepEqual(markingQueue(recipients).map(r=>r.learnerId),['b','a','c']);assert.equal(nextUnmarked(markingQueue(recipients),0),1);assert.deepEqual(markingQueue(recipients,'outstanding').map(r=>r.learnerId),['d']);assert.deepEqual(assignmentCounts({recipients},recipients.map(r=>({id:r.learnerId}))),{total:4,submitted:3,outstanding:1,inProgress:1,notStarted:0,reviewed:1,unmarked:2});
+});
+test('teacher lesson choices prefer teaching evidence and explicitly fall back to the timetable',async()=>{
+ const f=await fixture();
+ try{
+  const {defaults}=await import('../dist/course-model.mjs');
+  const lessons=[
+   {id:'held',title:'Recorded lesson',date:'2026-01-01'},
+   {id:'past',title:'Timetable fallback',date:'2026-01-10'},
+   {id:'cancelled',title:'Cancelled lesson',date:'2026-01-12',status:'cancelled'},
+   {id:'future',title:'Future lesson',date:'2030-01-12'}
+  ];
+  const course={...defaults('Literature'),timeZone:'Asia/Bangkok',startTime:'14:00',lessonMinutes:60,lessons};
+  f.db.prepare('INSERT INTO course_overviews VALUES(?,1,?,?,0)').run(f.classId,JSON.stringify(course),'teacher');
+  const route='/classes/'+f.classId;
+  const initial=await send(f,'teacher',route);
+  assert.deepEqual(initial.suggestedLesson,{id:'past',confirmed:false});
+  assert.deepEqual(initial.lessons.map(l=>[l.id,l.number]),lessons.map((l,i)=>[l.id,i+1]));
+  const record=f.db.prepare("INSERT INTO lesson_feedback(class_id,lesson_id,draft,published,updated_by,updated_at) VALUES(?,?,'{}','{}','teacher',0)");
+  for(const id of ['held','future','cancelled'])record.run(f.classId,id);
+  assert.deepEqual((await send(f,'teacher',route)).suggestedLesson,{id:'held',confirmed:true});
+  const family=await send(f,'parent',route);
+  assert.equal(family.suggestedLesson,undefined);
+  assert.equal(family.lessons,undefined);
+ }finally{f.db.close();}
 });
 test('AI receives only saved lesson content and source quotes must match the unit plan',async()=>{
  const {assignmentPlanningInput,validateSuggestions}=await import('../cloudflare/assignment-suggestions.mjs');const course={title:'Unit',sourceNotes:'PRIVATE',learners:[{name:'Private learner'}],lessons:[{id:'chapter-1',title:'Start',reading:'Read chapter one.',homework:'Explain the change.',privateNotes:'PRIVATE'}]};const input=JSON.stringify(assignmentPlanningInput(course));assert.equal(input.includes('PRIVATE'),false);assert.equal(input.includes('Private learner'),false);

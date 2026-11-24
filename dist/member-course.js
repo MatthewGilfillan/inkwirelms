@@ -5,7 +5,7 @@ import {lessonSessionControls} from './lesson-session.js';
 import {teacherLessonHTML,boardEvidenceHTML,openEvidencePreview} from './timeline-view.js?v=20261123-feedback-dialogs';
 import {mountZoomMeeting,openWeeklyZoom} from './zoom-meetings.js?v=20261123-feedback-dialogs';
 import {renderPublishedGrades} from './gradebook.js?v=20261110-gradebook';
-import {createAssignments} from './assignments-workspace.js?v=20261123-class-transcripts';
+import {createAssignments} from './assignments-workspace.js?v=20261124-assignment-index';
 import {createLessonQuiz} from './lesson-quiz.js?v=20261123-question-types';
 import {quizScoreHTML,teacherStudentHTML} from './quiz-results.js?v=20261123-edit-ratings';
 import {editLessonRatings} from './lesson-rating-editor.js?v=20261123-edit-ratings';
