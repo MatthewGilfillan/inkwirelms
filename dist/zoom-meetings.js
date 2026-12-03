@@ -2,7 +2,7 @@ import {timelineState} from './timeline-model.mjs?v=20261123-zoom-join';
 import {api,escape} from './workspace-shared.js';
 import {renderSummary} from './summary-format.mjs';
 import {zoomURL} from './zoom-model.mjs';
-import {createLessonTranscriptArchive} from './lesson-transcript-archive.js?v=20261123-feedback-dialogs';
+import {createLessonTranscriptArchive} from './lesson-transcript-archive.js?v=20261203-transcript-recovery';
 const recapLabel={waiting:'Waiting for the lesson transcript',ready:'Class Summary',needs_attention:'Transcript processing needs teacher attention'};
 const quizLabel={waiting:'A quiz draft will be prepared after this lesson.',draft_ready:'Next-lesson quiz draft ready. Review and assign it from the next lesson’s quiz panel.',kept_existing:'Your existing next-lesson quiz or draft was kept.',no_next_lesson:'No next lesson is scheduled for a quiz draft.',no_upcoming_lesson:'The next lesson has already started or needs a valid future date.',needs_attention:'The quiz draft needs attention. Retry processing or use the quiz builder.'};
 const weekdayNames=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];

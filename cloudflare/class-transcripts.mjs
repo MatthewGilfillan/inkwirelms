@@ -33,8 +33,9 @@ export async function saveClassTranscript(env, user, {classId, lessonId, courseR
     SELECT 1 FROM zoom_lessons z JOIN zoom_connections connection ON connection.user_id=z.connection_user_id
     WHERE z.class_id=c.id AND z.lesson_id=? AND z.meeting_uuid=? AND z.revision=?
       AND z.meeting_state='ended' AND connection.zoom_user_id=? AND connection.account_id=?
+      AND (?=0 OR z.auto_recap=1)
   )` : '';
-  const meetingParams = meeting ? [lessonId, meeting.meeting_uuid, meeting.revision, meeting.zoom_user_id, meeting.account_id] : [];
+  const meetingParams = meeting ? [lessonId, meeting.meeting_uuid, meeting.revision, meeting.zoom_user_id, meeting.account_id, meeting.autoArchive?1:0] : [];
   const discard = () => env.WORKSHEETS.delete(storageKey).catch(() => {});
   let row;
   try {

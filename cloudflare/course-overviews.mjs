@@ -30,7 +30,7 @@ export async function handleCourseOverview(request, env, user, classId, { json, 
   if(zoomEnabled(env)){const linked=(await env.DB.prepare('SELECT lesson_id FROM zoom_lessons WHERE class_id=?').bind(classId).all()).results;if(linked.some(row=>!ids.has(row.lesson_id)))return fail('Remove the Zoom meeting link before removing or replacing its lesson.',409,'LESSON_HAS_ZOOM');}
   for (const report of reports.filter(r=>r.published)) {
     const before=priorCourse?.lessons.find((l,i)=>lessonKey(l,i)===report.lesson_id), after=course.lessons.find((l,i)=>lessonKey(l,i)===report.lesson_id);
-    if (before && (after.status==='cancelled' || JSON.stringify(lessonTiming(priorCourse,before))!==JSON.stringify(lessonTiming(course,after)))) return fail('This lesson already has published feedback. Keep its recorded date and time; schedule a new lesson for a make-up class.',409,'LESSON_ALREADY_REPORTED');
+    if (before && (after.status==='cancelled' || priorCourse.timeZone!==course.timeZone || JSON.stringify(lessonTiming(priorCourse,before))!==JSON.stringify(lessonTiming(course,after)))) return fail('This lesson already has published feedback. Keep its recorded date, time and course time zone; schedule a new lesson for a make-up class. Change your display time zone to view local times.',409,'LESSON_ALREADY_REPORTED');
   }
   const content = JSON.stringify(course), now = Date.now();
   // A single conditional statement prevents two teachers overwriting one another.
@@ -42,9 +42,10 @@ export async function handleCourseOverview(request, env, user, classId, { json, 
       AND NOT EXISTS (SELECT 1 FROM lesson_feedback f, json_each(?,'$.lessons') n, json_each(course_overviews.content,'$.lessons') old
         WHERE f.class_id=course_overviews.class_id AND f.published IS NOT NULL
         AND f.lesson_id=COALESCE(json_extract(n.value,'$.id'),'legacy-'||(n.key+1)) AND f.lesson_id=COALESCE(json_extract(old.value,'$.id'),'legacy-'||(old.key+1))
-        AND (json_extract(n.value,'$.status')='cancelled' OR json_extract(n.value,'$.date')!=json_extract(old.value,'$.date')
+        AND (json_extract(?,'$.timeZone') IS NOT json_extract(course_overviews.content,'$.timeZone')
+          OR json_extract(n.value,'$.status')='cancelled' OR json_extract(n.value,'$.date')!=json_extract(old.value,'$.date')
           OR COALESCE(json_extract(n.value,'$.startTime'),json_extract(?,'$.startTime'))!=COALESCE(json_extract(old.value,'$.startTime'),json_extract(course_overviews.content,'$.startTime'))
-          OR COALESCE(json_extract(n.value,'$.lessonMinutes'),json_extract(?,'$.lessonMinutes'))!=COALESCE(json_extract(old.value,'$.lessonMinutes'),json_extract(course_overviews.content,'$.lessonMinutes')))) RETURNING revision`).bind(content, user.id, now, classId, input.revision, classId, content, classId, content, content, content, content, content).first();
+          OR COALESCE(json_extract(n.value,'$.lessonMinutes'),json_extract(?,'$.lessonMinutes'))!=COALESCE(json_extract(old.value,'$.lessonMinutes'),json_extract(course_overviews.content,'$.lessonMinutes')))) RETURNING revision`).bind(content, user.id, now, classId, input.revision, classId, content, classId, content, content, content, content, content, content).first();
   if (!saved) {
     const latest = await read();
     // Retrying the same saved content is safe, including after a lost response.

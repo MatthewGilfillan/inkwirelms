@@ -1,5 +1,5 @@
 import {recoverZoomRecaps} from './zoom-connection.mjs';
-import {fetchZoomTranscript} from './zoom-transcripts.mjs';
+import {fetchZoomTranscript,fetchZoomSummary} from './zoom-transcripts.mjs';
 import { hasAccountAccess } from './account-access.mjs';
 import {zoomEnabled,zoomConfigured,zoomAPI,zoomError} from './zoom-connection.mjs';
 import {meetingDetails} from '../dist/zoom-model.mjs';
@@ -8,6 +8,7 @@ import {limitClassAction} from './classes.mjs';
 import {formatSummaryText} from '../dist/summary-format.mjs';
 import {weeklyZoomMap,weeklyMeetingFor} from './zoom-weekly.mjs';
 import {findClassTranscript,saveClassTranscript} from './class-transcripts.mjs';
+import {recoverTranscriptOccurrence} from './zoom-transcript-recovery.mjs';
 export async function zoomLessonMap(env,classId,teacher=false,lessons=[]){
  if(!zoomEnabled(env))return new Map();const rows=(await env.DB.prepare('SELECT z.*,COALESCE((SELECT 1-reconnect_required FROM zoom_connections WHERE user_id=z.connection_user_id),0) AS host_connected FROM zoom_lessons z WHERE class_id=?').bind(classId).all()).results;
  const map=new Map(rows.map(row=>[row.lesson_id,projectZoomMeeting(row,teacher)])),weekly=await weeklyZoomMap(env,classId,teacher);for(const [index,lesson] of lessons.entries()){const id=lesson.id||'legacy-'+(index+1);if(!map.has(id)){const meeting=weeklyMeetingFor(weekly,lesson);if(meeting)map.set(id,meeting);}}return map;
@@ -34,19 +35,33 @@ export async function handleZoomMeetings(request,env,user,{readJSON}){try{
  if(input.action==='read-transcript'||input.action==='save-transcript'){
   const save=input.action==='save-transcript';
   if(save){const existing=await findClassTranscript(env,cid,lid);if(existing)return json({transcript:existing});}
-  if(!current?.connection_user_id||!current.meeting_uuid||current.meeting_state!=='ended')zoomError('No completed Zoom session is linked to this lesson yet.',409);
+  if(!current?.connection_user_id||!current.meeting_uuid||current.meeting_state!=='ended')current=await recoverTranscriptOccurrence(env,cid,lid,course,lesson,current);
   const connection=await env.DB.prepare('SELECT zoom_user_id,account_id FROM zoom_connections WHERE user_id=?').bind(current.connection_user_id).first();
   if(!connection)zoomError('The host needs to reconnect Zoom before this transcript can be viewed.',409);
   if(!await limitClassAction(env,user.id,'zoom-transcript-view',8))zoomError('Please wait a moment before loading another transcript.',429);
   let transcript;
   try{transcript=await fetchZoomTranscript(env,{...current,...connection});}
-  catch{zoomError('Zoom has not supplied an accessible transcript for this lesson. It may still be processing, or the host may need to check transcript permissions in Zoom.',409);}
+  catch(error){zoomError(error.zoomStatus===403?'Zoom denied transcript access for this lesson. Check the host’s transcript permissions in Zoom.':error.zoomStatus===404?'Zoom has no retained transcript for this lesson’s session yet. Check that meeting transcript retention was enabled in Zoom.':'Zoom has not supplied an accessible transcript for this lesson. It may still be processing, or the host may need to check transcript permissions in Zoom.',409);}
   // Use only the linked occurrence. Keep credentials and download tokens server-side.
   const latest=await get();
   if(!latest||latest.revision!==current.revision||latest.meeting_uuid!==current.meeting_uuid)zoomError('The lesson meeting changed. Open it again.',409);
   if(save){
    const filename=(lesson.date?lesson.date+' - ':'')+(lesson.title||'Lesson').replace(/[\\/\x00-\x1f\x7f]/g,'_').slice(0,95)+' - Zoom transcript.txt';
-   return json({transcript:await saveClassTranscript(env,user,{classId:cid,lessonId:lid,courseRevision:row.course_revision,filename,bytes:new TextEncoder().encode(transcript.text),meeting:{...current,...connection}})});
+   const saved=await saveClassTranscript(env,user,{classId:cid,lessonId:lid,courseRevision:row.course_revision,filename,bytes:new TextEncoder().encode(transcript.text),meeting:{...current,...connection}});
+   await recoverZoomRecaps(env,current.connection_user_id,cid,lid);
+   let summaryStatus='queued',summaryMessage='';
+   if(input.importSummary===true&&current.auto_recap&&current.recap_status!=='ready'){
+    try{
+     const summary=await fetchZoomSummary(env,{...current,...connection});
+     const result=await env.DB.prepare(`UPDATE zoom_lessons SET recap_summary=?,recap_status='ready',recap_updated_at=?,revision=revision+1
+       WHERE class_id=? AND lesson_id=? AND meeting_uuid=? AND revision=? AND auto_recap=1 AND recap_status!='ready'
+       AND EXISTS(SELECT 1 FROM zoom_connections c WHERE c.user_id=zoom_lessons.connection_user_id AND c.zoom_user_id=? AND c.account_id=?)
+       AND EXISTS(SELECT 1 FROM course_overviews o JOIN classes c ON c.id=o.class_id WHERE o.class_id=zoom_lessons.class_id AND o.revision=? AND c.deleted_at IS NULL AND (c.owner_id=? OR EXISTS(SELECT 1 FROM class_teachers t WHERE t.class_id=c.id AND t.user_id=?))) RETURNING revision`)
+      .bind(summary,Date.now(),cid,lid,current.meeting_uuid,current.revision,connection.zoom_user_id,connection.account_id,row.course_revision,user.id,user.id).first();
+     summaryStatus=result?'ready':'changed';
+    }catch(error){summaryMessage=error.zoomStatus===403?'Zoom summary access was not granted; the LMS recap remains queued.':'Zoom’s saved summary is not available yet; the LMS recap remains queued.';}
+   }
+   return json({transcript:saved,...(input.importSummary===true?{summaryStatus,summaryMessage}:{})});
   }
   await recoverZoomRecaps(env,current.connection_user_id,cid,lid);return json({text:transcript.text,recordingURL:transcript.recordingURL});
  }else if(input.action==='save'){

@@ -1,4 +1,130 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
+test('past lesson recovery binds its exact instance after missed webhooks and retrieves transcript plus Zoom summary',async()=>{
+ const f=await fixture(),original=global.fetch;try{
+  scheduleFriday(f,'2026-11-27');await f.credentials();global.fetch=async()=>Response.json({id:'12345678901',host_id:'zoom-host'});assert.equal((await weeklyAutomation(f,{autoQuiz:false})).status,200);
+  const calls=[];global.fetch=async url=>{const u=String(url);calls.push(u);
+   if(u.includes('/instances?'))return Response.json({meetings:[{uuid:'nov27',start_time:'2026-11-27T09:45:00Z'},{uuid:'nov28',start_time:'2026-11-28T09:45:00Z'}]});
+   if(u==='https://api.zoom.us/v2/past_meetings/nov27')return Response.json({uuid:'nov27',id:'12345678901',host_id:'zoom-host',start_time:'2026-11-27T09:45:00Z'});
+   if(u.endsWith('/nov27/recordings'))return new Response('',{status:404});
+   if(u.endsWith('/nov27/transcript'))return Response.json({meeting_id:'nov27',host_id:'zoom-host',account_id:'zoom-account',can_download:true,download_url:'https://zoom.us/rec/transcript/nov27'});
+   if(u==='https://zoom.us/rec/transcript/nov27')return new Response('Teacher: We discussed character choices using evidence from the text.');
+   if(u.endsWith('/nov27/meeting_summary'))return Response.json({meeting_uuid:'nov27',meeting_id:'12345678901',meeting_host_id:'zoom-host',summary_content:'We used textual evidence to explain character choices.'});
+   throw Error('Unexpected test request '+u);
+  };
+  const result=await f.meeting('teacher',{action:'save-transcript',revision:0,importSummary:true});assert.equal(result.summaryStatus,'ready');assert.match(result.transcript.filename,/2026-11-27/);
+  const row=f.db.prepare('SELECT * FROM zoom_lessons').get();assert.equal(row.meeting_uuid,'nov27');assert.equal(row.meeting_state,'ended');assert.equal(row.recap_status,'ready');assert.match(row.recap_summary,/textual evidence/);
+  assert.equal(f.db.prepare('SELECT status FROM zoom_recap_jobs').get().status,'pending');assert.equal(f.db.prepare('SELECT student_download FROM class_files').get().student_download,0);assert.ok(calls.every(u=>!u.includes('/nov28/')));
+  await f.meeting('student',{action:'save-transcript',revision:row.revision},403);
+ }finally{global.fetch=original;f.db.close();}
+});
+test('past transcript recovery rejects wrong dates, ambiguous instances, wrong hosts and missing scopes',async()=>{
+ for(const mode of ['wrong-date','ambiguous','wrong-host','scope']){
+  const f=await fixture(),original=global.fetch;try{
+   scheduleFriday(f,'2026-11-27');await f.credentials();global.fetch=async()=>Response.json({id:'12345678901',host_id:'zoom-host'});await weeklyAutomation(f,{autoQuiz:false});
+   global.fetch=async url=>{
+    if(String(url).includes('/instances?'))return mode==='scope'?new Response('',{status:403}):Response.json({meetings:mode==='wrong-date'?[{uuid:'next-day',start_time:'2026-11-28T09:45:00Z'}]:mode==='ambiguous'?[{uuid:'one',start_time:'2026-11-27T09:45:00Z'},{uuid:'two',start_time:'2026-11-27T10:00:00Z'}]:[{uuid:'one',start_time:'2026-11-27T09:45:00Z'}]});
+    return Response.json({uuid:'one',id:'12345678901',host_id:'another-host',start_time:'2026-11-27T09:45:00Z'});
+   };
+   const result=await f.meeting('teacher',{action:'save-transcript',revision:0},409);assert.match(result.message,mode==='scope'?/permission/:mode==='wrong-date'?/No completed/:mode==='ambiguous'?/More than one/:/different meeting or host/);
+   assert.equal(f.db.prepare('SELECT count(*) n FROM zoom_lessons').get().n,0);assert.equal(f.db.prepare('SELECT count(*) n FROM class_files').get().n,0);
+  }finally{global.fetch=original;f.db.close();}
+ }
+});
+test('a Zoom summary must match the exact host and occurrence before it can be used',async()=>{
+ const f=await fixture(),original=global.fetch;try{
+  await f.credentials();const {fetchZoomSummary}=await import('../cloudflare/zoom-transcripts.mjs');
+  global.fetch=async()=>Response.json({meeting_uuid:'different',meeting_host_id:'zoom-host',meeting_id:'12345678901',summary_content:'Wrong class summary'});
+  await assert.rejects(()=>fetchZoomSummary(f.env,{connection_user_id:'teacher',meeting_uuid:'wanted',meeting_id:'12345678901',zoom_user_id:'zoom-host'}),/instance mismatch/);
+ }finally{global.fetch=original;f.db.close();}
+});
+
+test('reconnecting resumes the backed-off recap for the taught occurrence once', async () => {
+ for (const goal of ['', 'Compare the narrator and the protagonist.']) {
+  const f = await fixture(), original = global.fetch;
+  try {
+   scheduleFriday(f);
+   f.course.lessons.push({...f.course.lessons[0], id:'saturday', date:'2030-01-05', goal});
+   f.db.prepare('UPDATE course_overviews SET content=? WHERE class_id=?').run(JSON.stringify(f.course), f.classId);
+   await f.credentials();
+   global.fetch = async () => Response.json({id:'12345678901', host_id:'zoom-host'});
+   assert.equal((await weeklyAutomation(f, {weekday:5, autoQuiz:false})).status, 200);
+   assert.equal((await weeklyAutomation(f, {weekday:6, autoQuiz:false})).status, 200);
+
+   Object.assign(f.env, {OPENAI_PLANNING_ENABLED:'true', OPENAI_API_KEY:'fixture'});
+   const saturday = {uuid:'saturday-occurrence', start_time:'2030-01-05T09:45:00Z'};
+   await f.webhook('meeting.started', saturday);
+   await f.env.WORKSHEETS.put(`lesson-sessions/${f.classId}/saturday.json`, JSON.stringify({phase:'ended'}));
+   await f.webhook('meeting.ended', saturday);
+   await f.webhook('recording.transcript_completed', saturday);
+   global.fetch = async () => new Response('', {status:404});
+   await f.events.processZoomRecaps(f.env);
+   const job = () => f.db.prepare('SELECT status,attempts,available_at FROM zoom_recap_jobs').get();
+   assert.equal(job().attempts, 1);
+   assert.equal(job().status, 'pending');
+   assert.ok(job().available_at > Date.now());
+   f.path = `/api/zoom/classes/${f.classId}/lessons/saturday`;
+   assert.equal((await f.meeting()).meeting.recapStatus, 'waiting');
+
+   global.fetch = async url => {
+    assert.equal(String(url), 'https://zoom.us/oauth/revoke');
+    return new Response(null, {status:204});
+   };
+   await f.connection('teacher', {action:'disconnect'});
+   assert.equal((await f.meeting()).meeting.zoomDisconnected, true);
+   f.db.prepare('UPDATE zoom_recap_jobs SET available_at=0').run();
+   await f.events.processZoomRecaps(f.env);
+   assert.equal(job().attempts, 1, 'disconnection should not spend a retry');
+   f.db.prepare('UPDATE zoom_recap_jobs SET available_at=?').run(Date.now()+3600000);
+
+   const auth = await (await f.connection('teacher', {action:'connect'})).json();
+   const state = new URL(auth.url).searchParams.get('state');
+   let aiCalls = 0;
+   const spokenGoal = 'support inferences with evidence from the text';
+   global.fetch = async url => {
+    switch (String(url)) {
+     case 'https://zoom.us/oauth/token':
+      return Response.json({access_token:'fixture', refresh_token:'fixture', expires_in:3600});
+     case 'https://api.zoom.us/v2/users/me':
+      return Response.json({id:'zoom-host', account_id:'zoom-account'});
+     case 'https://api.zoom.us/v2/meetings/saturday-occurrence/recordings':
+      return Response.json({uuid:saturday.uuid, host_id:'zoom-host', recording_files:[
+       {recording_type:'audio_transcript', status:'completed', download_url:'https://zoom.us/rec/download/saturday'}
+      ]});
+     case 'https://zoom.us/rec/download/saturday':
+      return new Response('WEBVTT\n\n00:00:01.000 --> 00:00:05.000\nTeacher: Our goal is to '+spokenGoal+'.');
+     case 'https://api.openai.com/v1/responses':
+      aiCalls++;
+      return Response.json({status:'completed', model:'test', output:[{type:'message', content:[
+       {type:'output_text', text:JSON.stringify({summary:'We used evidence to explain our inferences.', homework:null, students:[], learningGoals:[{text:spokenGoal,evidence:spokenGoal}]})}
+      ]}]});
+     default:
+      throw Error('Unexpected fixture request: '+url);
+    }
+   };
+   await f.connection('teacher', undefined, 303, '/api/zoom/callback?'+new URLSearchParams({state, code:'fixture'}));
+   assert.equal((await f.meeting()).meeting.zoomDisconnected, false);
+   assert.ok(job().available_at <= Date.now(), 'reconnection should make the job immediately eligible');
+   await f.events.processZoomRecaps(f.env);
+   await f.webhook('recording.transcript_completed', saturday);
+   await f.events.processZoomRecaps(f.env);
+
+   const recap = (await f.meeting('student')).meeting;
+   assert.equal(recap.recapStatus, 'ready');
+   assert.match(recap.recapSummary, /evidence/);
+   assert.equal(recap.learningGoals, goal ? '' : spokenGoal);
+   assert.equal(aiCalls, 1);
+   assert.equal(job().status, 'done');
+   assert.equal(f.db.prepare('SELECT count(*) n FROM zoom_lessons').get().n, 1);
+   const course = JSON.parse(f.db.prepare('SELECT content FROM course_overviews WHERE class_id=?').get(f.classId).content);
+   assert.equal(course.lessons.find(lesson => lesson.id==='saturday').goal, goal);
+   f.path = `/api/zoom/classes/${f.classId}/lessons/lesson-one`;
+   assert.ok(!(await f.meeting('student')).meeting.recapSummary);
+  } finally {
+   global.fetch = original;
+   f.db.close();
+  }
+ }
+});
 const {fixture:base,origin}=require('./helpers/assignment-fixture.cjs');
 const helpers={readJSON:async(r,max)=>{const text=await r.text();if(text.length>max)throw Error('Too large');return JSON.parse(text);},json:(v,s=200)=>Response.json(v,{status:s}),fail:(message,s=400)=>Response.json({message},{status:s})};
 async function fixture(){
@@ -61,7 +187,7 @@ test('automatic recap after Zoom finishes publishes a summary and supported goal
   if(String(url).includes('/recordings'))return Response.json({uuid:'exact-instance',recording_files:[{recording_type:'audio_transcript',status:'completed',download_url:'https://zoom.us/rec/download/transcript'}]});
   if(String(url).includes('/rec/download/'))return new Response('WEBVTT\n\n00:00:01.000 --> 00:00:05.000\nTeacher: Which line helps us explain why the character leaves?');
   if(String(url).includes('api.openai.com')){aiCalls++;return Response.json({status:'completed',model:'test',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({summary:'**Class learning**\nWe discussed character actions and textual evidence.',homework:null,students:[],learningGoals:[{text:"explain character actions using textual evidence",evidence:"Which line helps us explain why the character leaves?"},{text:"invented learning goal",evidence:"This excerpt does not occur in the transcript."}]})}]}]});}throw Error('Unexpected URL '+url);
- };await f.events.processZoomRecaps(f.env);assert.equal((await f.meeting('student')).meeting.recapStatus,'ready');assert.equal((await f.meeting('student')).meeting.learningGoals,'explain character actions using textual evidence');assert.match((await f.meeting('student')).meeting.recapSummary,/textual evidence/);assert.equal(f.db.prepare('SELECT count(*) AS n FROM lesson_feedback').get().n,0);assert.equal(f.db.prepare('SELECT status FROM zoom_recap_jobs').get().status,'done');await f.events.processZoomRecaps(f.env);assert.equal(aiCalls,1);assert.ok([...f.objects.values()].every(v=>!new TextDecoder().decode(v.bytes).includes('Teacher:')));
+ };await f.events.processZoomRecaps(f.env);assert.equal((await f.meeting('student')).meeting.recapStatus,'ready');assert.equal((await f.meeting('student')).meeting.learningGoals,'explain character actions using textual evidence');assert.match((await f.meeting('student')).meeting.recapSummary,/textual evidence/);assert.equal(f.db.prepare('SELECT count(*) AS n FROM lesson_feedback').get().n,0);assert.equal(f.db.prepare('SELECT status FROM zoom_recap_jobs').get().status,'done');await f.events.processZoomRecaps(f.env);assert.equal(aiCalls,1);assert.equal(f.db.prepare('SELECT count(*) n FROM class_files WHERE transcript_lesson_id IS NOT NULL AND student_download=0 AND ai_enabled=0').get().n,1);assert.ok([...f.objects.values()].some(v=>new TextDecoder().decode(v.bytes).includes('Teacher:')));
  }finally{global.fetch=original;f.db.close();}});
 test('teachers can correct recaps and disable future AI processing without losing the saved result',async()=>{const f=await fixture();try{
  await f.create();f.db.prepare("UPDATE zoom_lessons SET recap_status='ready',recap_summary='Initial AI recap' WHERE class_id=?").run(f.classId);await f.meeting('student',{action:'correct-recap',revision:2,summary:'Changed'},403);const corrected=await f.meeting('teacher',{action:'correct-recap',revision:2,summary:'Teacher checked: '.repeat(500)});assert.ok(corrected.meeting.recapSummary.length>6000);await f.meeting('teacher',{action:'recap-setting',revision:corrected.meeting.revision,autoRecap:false});const result=(await f.meeting('student')).meeting;assert.equal(result.autoRecap,false);assert.equal(result.recapSummary,corrected.meeting.recapSummary);await f.webhook('recording.transcript_completed');assert.equal(f.db.prepare('SELECT count(*) AS n FROM zoom_recap_jobs').get().n,0);

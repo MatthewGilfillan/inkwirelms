@@ -1,7 +1,7 @@
 import {api,escape,requestId} from './workspace-shared.js';
 import {ratingFields,homeworkStatuses,validateAssessment} from './lesson-feedback-model.mjs';
 import {renderLessonReport} from './lesson-feedback-view.js?v=20261123-feedback-dialogs';
-import {createLessonTranscriptArchive,encodeTranscriptFile} from './lesson-transcript-archive.js?v=20261123-feedback-dialogs';
+import {createLessonTranscriptArchive,encodeTranscriptFile} from './lesson-transcript-archive.js?v=20261203-transcript-recovery';
 
 let sharedFeedback;
 export function createLessonFeedback() {

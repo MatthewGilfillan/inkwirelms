@@ -20,7 +20,7 @@ export function createLessonTranscriptArchive({root, fileInput, uploadButton}) {
     <h3>Class transcript</h3>
     <p data-transcript-file></p>
     <div class="teacher-actions">
-      <button type="button" class="teacher-button secondary" data-transcript-zoom hidden>Save Zoom transcript</button>
+      <button type="button" class="teacher-button secondary" data-transcript-zoom hidden><svg class="zoom-video-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3" y="6" width="12" height="12" rx="3"/><path d="m16 10 5-3v10l-5-3z"/></svg> Get lesson transcript</button>
       <button type="button" class="teacher-button secondary" data-transcript-view hidden aria-expanded="false" aria-controls="${previewId}">View transcript</button>
       <a class="teacher-button secondary" data-transcript-download hidden download>Download transcript</a>
     </div>
@@ -42,7 +42,9 @@ export function createLessonTranscriptArchive({root, fileInput, uploadButton}) {
     fileName.textContent = saved ? saved.filename + ' · Class files → Class transcripts'
       : canSave ? 'Save a teacher-only copy in Class files → Class transcripts.'
       : canReadZoom ? 'Zoom transcript' : 'No transcript is available for this lesson yet.';
-    zoomButton.hidden = !canSave || !canReadZoom || Boolean(saved);
+    // Fetching a Zoom transcript does not depend on the manual-upload controls.
+    // Keep recovery available even when the completion webhook was missed.
+    zoomButton.hidden = !state?.zoomPath || !state?.zoom?.meeting?.meetingId || Boolean(saved);
     viewButton.hidden = !saved && !canReadZoom;
     viewButton.textContent = preview.hidden ? (saved ? 'View transcript' : 'View Zoom transcript') : 'Hide transcript';
     viewButton.setAttribute('aria-expanded', String(!preview.hidden));
@@ -94,13 +96,16 @@ export function createLessonTranscriptArchive({root, fileInput, uploadButton}) {
     state.saved = result.transcript;
     preview.hidden = true;
     preview.textContent = '';
-    status.textContent = 'Transcript saved in Class files → Class transcripts.';
+    status.textContent = 'Transcript saved in Class files → Class transcripts.'+(result.summaryStatus==='ready'?' Zoom’s saved class summary was also recovered.':result.summaryMessage?' '+result.summaryMessage:'');
   }
 
   zoomButton.onclick = () => run(async (context, live) => {
     status.textContent = 'Fetching the linked transcript from Zoom…';
-    const result = await api(context.zoomPath, {action:'save-transcript',
-      expectedUserId:context.zoom.userId, revision:context.zoom.meeting.revision}, {timeoutMs:90000});
+    const current=await api(context.zoomPath);
+    if(!live())return;
+    context.zoom=current;
+    const result = await api(context.zoomPath, {action:'save-transcript',importSummary:true,
+      expectedUserId:current.userId, revision:current.meeting?.inherited?0:current.meeting?.revision||0}, {timeoutMs:90000});
     if (live()) saved(result);
   });
 

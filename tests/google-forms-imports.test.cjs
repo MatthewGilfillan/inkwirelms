@@ -4,8 +4,9 @@ const form={info:{title:'Test reading check'},items:[{title:'Who tells the story
 async function setup(){
   const f=await fixture(),{handleGoogleFormsImports,purgeGoogleFormsImports}=await import('../cloudflare/google-forms-imports.mjs');
   f.env.GOOGLE_DRIVE_CLIENT_ID='fixture-client';let calls=0;
-  const request=(action,body,user=users.t,extra={})=>handleGoogleFormsImports(new Request(origin+'/api/google-forms-imports/'+action,{method:body?'POST':'GET',headers:{Origin:origin,'Content-Type':'application/json',...extra},...(body?{body:JSON.stringify(body)}:{})}),f.env,user,{readJSON:r=>r.json(),fetcher:async(url,options)=>{calls++;assert.equal(url,'https://forms.googleapis.com/v1/forms/test-form');assert.equal(options.headers.Authorization,'Bearer temporary-google-token');assert.equal(options.redirect,'error');return Response.json(form);}});
-  return {...f,request,calls:()=>calls,purge:()=>purgeGoogleFormsImports(f.env)};
+  let response=()=>Response.json(form);
+  const request=(action,body,user=users.t,extra={})=>handleGoogleFormsImports(new Request(origin+'/api/google-forms-imports/'+action,{method:body?'POST':'GET',headers:{Origin:origin,'Content-Type':'application/json',...extra},...(body?{body:JSON.stringify(body)}:{})}),f.env,user,{readJSON:r=>r.json(),fetcher:async(url,options)=>{calls++;assert.equal(url,'https://forms.googleapis.com/v1/forms/test-form');assert.equal(options.headers.Authorization,'Bearer temporary-google-token');assert.equal(options.redirect,'manual');return response();}});
+  return {...f,request,calls:()=>calls,purge:()=>purgeGoogleFormsImports(f.env),respond:next=>response=next};
 }
 test('native Forms import returns once to its teacher, never publishes, and stores no Google token',async()=>{
   const f=await setup();try{
@@ -22,6 +23,16 @@ test('native Forms import returns once to its teacher, never publishes, and stor
     assert.equal((await f.request('consume',{id:flow.id})).status,409);
     assert.equal(f.db.prepare('SELECT count(*) n FROM google_forms_imports').get().n,0);assert.equal(f.db.prepare('SELECT count(*) n FROM lesson_quizzes').get().n,0);assert.equal(f.db.prepare('SELECT count(*) n FROM quiz_drafts').get().n,0);
   }finally{f.db.close();}
+});
+test('Forms redirects are rejected without forwarding credentials and the import can retry',async()=>{
+ const f=await setup();try{
+  const flow=await(await f.request('start',{formId:'test-form'})).json(),ticket=new URL(flow.url).hash.slice(8);
+  f.respond(()=>new Response(null,{status:302,headers:{Location:'https://untrusted.invalid/collect'}}));
+  const rejected=await f.request('complete',{ticket,accessToken:'temporary-google-token'},null);
+  assert.equal(rejected.status,502);assert.match((await rejected.json()).message,/redirect/);assert.equal(f.calls(),1);
+  assert.equal(f.db.prepare('SELECT phase FROM google_forms_imports').get().phase,'pending');
+  f.respond(()=>Response.json(form));assert.equal((await f.request('complete',{ticket,accessToken:'temporary-google-token'},null)).status,200);
+ }finally{f.db.close();}
 });
 test('Forms handoff rejects students, unknown tickets, expiry and cancellation',async()=>{
   const f=await setup();try{

@@ -1,5 +1,17 @@
 import {zoomAPI,zoomAccessToken} from './zoom-connection.mjs';
 import {zoomURL} from '../dist/zoom-model.mjs';
+import {formatSummaryText} from '../dist/summary-format.mjs';
+
+export async function fetchZoomSummary(env,meeting){
+ const value=await zoomAPI(env,meeting.connection_user_id,'/meetings/'+encodedMeetingUUID(meeting.meeting_uuid)+'/meeting_summary');
+ if(value.meeting_uuid!==meeting.meeting_uuid||value.meeting_host_id!==meeting.zoom_user_id||String(value.meeting_id)!==meeting.meeting_id)throw Error('Summary instance mismatch.');
+ const legacy=value.edited_summary||value;
+ const text=typeof value.summary_content==='string'?value.summary_content:[legacy.summary_overview,
+  typeof legacy.summary_details==='string'?legacy.summary_details:(legacy.summary_details||[]).map(x=>[x.label,x.summary].filter(Boolean).join('\n')).join('\n\n'),
+  Array.isArray(legacy.next_steps)&&legacy.next_steps.length?'Next steps\n'+legacy.next_steps.join('\n'):''].filter(Boolean).join('\n\n');
+ if(typeof text!=='string'||!text.trim()||text.length>14000)throw Error('Zoom summary is empty or too long.');
+ return formatSummaryText(text);
+}
 
 export async function boundedText(response,max){
  const reader=response.body?.getReader();if(!reader)throw Error('Missing response body.');

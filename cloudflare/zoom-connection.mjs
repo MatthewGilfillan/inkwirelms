@@ -67,6 +67,7 @@ export async function recoverZoomRecaps(env,userId,classId=null,lessonId=null){
   WHERE connection_user_id=? AND auto_recap=1 AND meeting_state='ended' AND meeting_uuid<>''
   AND recap_status<>'ready' AND (? IS NULL OR class_id=?) AND (? IS NULL OR lesson_id=?)
   ON CONFLICT(class_id,lesson_id,meeting_uuid) DO UPDATE SET status='pending',attempts=0,
-  available_at=excluded.available_at,lease_until=0 WHERE zoom_recap_jobs.status IN ('failed','done')`)
+  available_at=excluded.available_at,lease_until=0
+  WHERE zoom_recap_jobs.lease_until<=excluded.available_at`)
   .bind(Date.now(),userId,classId,classId,lessonId,lessonId).run();
 }

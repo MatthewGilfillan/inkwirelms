@@ -10,11 +10,11 @@ export function zoomOccurrence(event){
  return {id,uuid,host:object.host_id,account:event.payload.account_id,start:retained?object.meeting_start_time:object.start_time};
 }
 
-export async function findZoomOccurrence(env,event){
+export async function findZoomOccurrence(env,event,target=null){
  const occurrence=zoomOccurrence(event);if(!occurrence)return null;
  const {id,uuid,host,account,start}=occurrence;
  const exact=(await env.DB.prepare('SELECT z.*,c.zoom_user_id,c.account_id FROM zoom_lessons z JOIN zoom_connections c ON c.user_id=z.connection_user_id WHERE z.meeting_id=? AND z.meeting_uuid=? AND c.zoom_user_id=? AND c.account_id=?').bind(id,uuid,host||'',account||'').all()).results;
- if(exact.length)return exact.length===1?exact[0]:null;
+ if(exact.length)return exact.length===1&&(!target||exact[0].class_id===target.classId&&exact[0].lesson_id===target.lessonId)?exact[0]:null;
  const started=Date.parse(start);if(!Number.isFinite(started))return null;
  const weekly=(await env.DB.prepare(`SELECT w.*,c.zoom_user_id,c.account_id,o.content FROM zoom_weekly_meetings w
  JOIN zoom_connections c ON c.user_id=w.connection_user_id
@@ -37,6 +37,7 @@ export async function findZoomOccurrence(env,event){
  // silently attach a neighbouring lesson's transcript to the wrong class.
  if(candidates.length!==1)return null;
  const {row,lid}=candidates[0];
+ if(target&&(row.class_id!==target.classId||lid!==target.lessonId))return null;
  await env.DB.prepare(`INSERT INTO zoom_lessons(class_id,lesson_id,connection_user_id,meeting_id,meeting_uuid,join_url,passcode,auto_recap,auto_quiz,recap_status,quiz_status,weekly_weekday,occurrence_started_at,updated_by,updated_at)
  SELECT ?,?,?,?,?,?,?,1,?,'waiting',?,?,?, ?,? WHERE EXISTS(SELECT 1 FROM zoom_weekly_meetings WHERE class_id=? AND weekday=? AND revision=? AND connection_user_id=? AND auto_recap=1)
  ON CONFLICT DO NOTHING`).bind(row.class_id,lid,row.connection_user_id,id,uuid,row.join_url,row.passcode,row.auto_quiz,row.auto_quiz?'waiting':'off',row.weekday,new Date(started).toISOString(),row.updated_by,Date.now(),row.class_id,row.weekday,row.revision,row.connection_user_id).run();
