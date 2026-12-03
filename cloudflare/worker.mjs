@@ -1,3 +1,4 @@
+import {notebookFrameAncestors} from './notebook-frame-origin.mjs';
 import {LIVE_TEACHING} from '../dist/product.mjs';
 import {handleGoogleFormsImports,purgeGoogleFormsImports} from './google-forms-imports.mjs';
 import {handleOrganisationBranding} from './organisation-branding.mjs';
@@ -160,7 +161,7 @@ export default {
         if(url.pathname!==pagePath)return privateRedirect(pagePath+url.search);
         const response=await env.ASSETS.fetch(new Request(new URL(pagePath,env.APP_ORIGIN)));
         return new Response(response.body,{headers:{...secureHeaders,'Content-Type':'text/html; charset=utf-8',
-          'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data:; connect-src 'self'; frame-src 'self'; frame-ancestors 'self'; form-action 'self'; base-uri 'none'"}});
+          'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data:; connect-src 'self'; frame-src 'self'; frame-ancestors " + notebookFrameAncestors(env,url,pagePath,session.user.requestedRole) + "; form-action 'self'; base-uri 'none'"}});
       }
       if (['/worksheets','/worksheets/','/worksheets.html'].includes(url.pathname)) {
         if(url.origin!==env.APP_ORIGIN)return privateRedirect(`${env.APP_ORIGIN}/worksheets${url.search}`);

@@ -32,7 +32,10 @@ function zoomAction(meeting,lesson={},teacher=false,now=Date.now()){
   const review=`<button type="button" class="teacher-button secondary zoom-review-action" data-zoom-review>${filmIcon}${teacher?'Recording &amp; transcripts':'Recording &amp; recap'}${transcriptIcon}</button>`;
   return teacher?review:recordingAction(meeting?.recordingURL)+review;
  }
- return meeting?.meetingId&&meeting.joinURL?`<a class="teacher-button zoom-join-action" href="${escape(meeting.joinURL)}" target="_blank" rel="noopener noreferrer">${zoomIcon}Join Meeting</a>`:'<span class="planner-hint">No meeting added</span>';
+ if(!meeting?.meetingId||!meeting.joinURL)return '<span class="planner-hint">No meeting added</span>';
+ const join=`<a class="teacher-button zoom-join-action" href="${escape(meeting.joinURL)}" target="_blank" rel="noopener noreferrer">${zoomIcon}Join Meeting</a>`;
+ const live=teacher&&meeting.liveTeachingURL?`<a class="teacher-button secondary" href="${escape(meeting.liveTeachingURL)}" target="_blank" rel="noopener noreferrer" title="Open this lesson’s teaching canvas with Zoom">Teach live with Ink Wire</a>`:'';
+ return join+live;
 }
 export function zoomMeetingHTML(meeting,lesson={},teacher=false){
  return `<div class="timeline-zoom-join"><div class="zoom-action-group" data-zoom-actions>${zoomAction(meeting,lesson,teacher)}</div>${meeting?.meetingId?`<span>Meeting ID: <strong>${escape(meeting.meetingId)}</strong>${meeting.passcode?' · Passcode: <strong>'+escape(meeting.passcode)+'</strong>':''}</span>`:''}</div>${meeting?.inherited?`<p class="planner-hint">${weekdayNames[meeting.weekday]} class meeting</p>`:''}${meeting?.autoRecap?`<p class="planner-hint">${escape(recapLabel[meeting.recapStatus]||'Preparing class recap')}</p>`:''}${meeting?.recapSummary?'<details class="timeline-details"><summary>Class Summary</summary><div data-zoom-recap></div></details>':''}`;

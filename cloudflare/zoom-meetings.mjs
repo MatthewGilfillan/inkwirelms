@@ -8,9 +8,13 @@ import {limitClassAction} from './classes.mjs';
 import {formatSummaryText} from '../dist/summary-format.mjs';
 import {weeklyZoomMap,weeklyMeetingFor} from './zoom-weekly.mjs';
 import {findClassTranscript,saveClassTranscript} from './class-transcripts.mjs';
+import {withLiveLaunch} from './live-lesson-launch.mjs';
+
 export async function zoomLessonMap(env,classId,teacher=false,lessons=[]){
  if(!zoomEnabled(env))return new Map();const rows=(await env.DB.prepare('SELECT z.*,COALESCE((SELECT 1-reconnect_required FROM zoom_connections WHERE user_id=z.connection_user_id),0) AS host_connected FROM zoom_lessons z WHERE class_id=?').bind(classId).all()).results;
- const map=new Map(rows.map(row=>[row.lesson_id,projectZoomMeeting(row,teacher)])),weekly=await weeklyZoomMap(env,classId,teacher);for(const [index,lesson] of lessons.entries()){const id=lesson.id||'legacy-'+(index+1);if(!map.has(id)){const meeting=weeklyMeetingFor(weekly,lesson);if(meeting)map.set(id,meeting);}}return map;
+ const map=new Map(rows.map(row=>[row.lesson_id,projectZoomMeeting(row,teacher)])),weekly=await weeklyZoomMap(env,classId,teacher);for(const [index,lesson] of lessons.entries()){const id=lesson.id||'legacy-'+(index+1);if(!map.has(id)){const meeting=weeklyMeetingFor(weekly,lesson);if(meeting)map.set(id,meeting);}}
+ if(teacher)for(const [id,meeting] of map)map.set(id,withLiveLaunch(env,meeting,classId,id));
+ return map;
 }
 export function projectZoomMeeting(row,teacher=false){return row?{revision:row.revision,meetingId:row.meeting_id,joinURL:row.join_url,passcode:row.passcode,recordingURL:row.recording_url,state:row.meeting_state,managed:!!row.connection_user_id,autoRecap:!!row.auto_recap,recapStatus:row.recap_status,recapSummary:row.recap_status==='ready'?row.recap_summary:'',learningGoals:row.recap_status==='ready'?row.recap_learning_goals||'':'',...(teacher?{zoomDisconnected:!!row.auto_recap&&!row.host_connected,canReadTranscript:Boolean(row.connection_user_id&&row.meeting_uuid&&row.meeting_state==='ended'),recapDraft:row.recap_summary,autoQuiz:!!row.auto_quiz,quizStatus:row.quiz_status,nextQuizLessonId:row.next_quiz_lesson_id}:{})}:null;}
 export async function endZoomForLesson(env,cid,lid){
@@ -28,7 +32,10 @@ export async function handleZoomMeetings(request,env,user,{readJSON}){try{
  const row=await env.DB.prepare(`SELECT c.id,o.content,o.revision AS course_revision FROM classes c LEFT JOIN course_overviews o ON o.class_id=c.id WHERE c.id=? AND c.deleted_at IS NULL AND ${teacher?'(c.owner_id=? OR EXISTS(SELECT 1 FROM class_teachers t WHERE t.class_id=c.id AND t.user_id=?))':user.requestedRole==='student'?'EXISTS(SELECT 1 FROM class_students s JOIN learners l ON l.id=s.learner_id WHERE s.class_id=c.id AND l.user_id=?)':'EXISTS(SELECT 1 FROM class_students s JOIN learner_parents p ON p.learner_id=s.learner_id WHERE s.class_id=c.id AND p.parent_id=?)'}`).bind(cid,user.id,...(teacher?[user.id]:[])).first();
  const course=row?.content?JSON.parse(row.content):null,lesson=course?.lessons?.find((l,i)=>(l.id||'legacy-'+(i+1))===lid);if(!lesson)zoomError('Lesson not found.',404);
  const get=()=>env.DB.prepare('SELECT z.*,COALESCE((SELECT 1-reconnect_required FROM zoom_connections WHERE user_id=z.connection_user_id),0) AS host_connected FROM zoom_lessons z WHERE class_id=? AND lesson_id=?').bind(cid,lid).first();let current=await get();
- if(request.method==='GET')return json({userId:user.id,meeting:projectZoomMeeting(current,teacher)||weeklyMeetingFor(await weeklyZoomMap(env,cid,teacher),lesson),configured:teacher&&zoomConfigured(env)});
+ if(request.method==='GET'){
+  const meeting=projectZoomMeeting(current,teacher)||weeklyMeetingFor(await weeklyZoomMap(env,cid,teacher),lesson);
+  return json({userId:user.id,meeting:teacher?withLiveLaunch(env,meeting,cid,lid):meeting,configured:teacher&&zoomConfigured(env)});
+ }
  if(request.method!=='POST')zoomError('Use GET or POST.',405);if(!teacher)zoomError('Only teachers can change meeting details.',403);if(request.headers.get('Origin')!==env.APP_ORIGIN||request.headers.get('Sec-Fetch-Site')==='cross-site')zoomError('Invalid origin.',403);
  const input=await readJSON(request,20000);if(input.expectedUserId!==user.id)zoomError('Your account changed. Reload the meeting settings.',401);if(!Number.isInteger(input.revision)||input.revision!==(current?.revision||0))zoomError('The meeting changed. Reopen its settings.',409);if(!await limitClassAction(env,user.id,'zoom-meeting',60))zoomError('Please wait a moment before trying again.',429);
  if(input.action==='read-transcript'||input.action==='save-transcript'){
@@ -86,5 +93,5 @@ export async function handleZoomMeetings(request,env,user,{readJSON}){try{
   if(current?.recap_status==='ready')zoomError('Keep this completed lesson’s recap. Attach a new meeting to a new lesson.',409);
   await env.DB.prepare('DELETE FROM zoom_lessons WHERE class_id=? AND lesson_id=? AND revision=?').bind(cid,lid,input.revision).run();
  }else zoomError('Unknown meeting action.');
- return json({meeting:projectZoomMeeting(await get(),true)});
+ return json({meeting:withLiveLaunch(env,projectZoomMeeting(await get(),true),cid,lid)});
  }catch(error){return json({message:error.status?error.message:'Zoom meeting setup could not complete. Please try again.'},error.status||502);}}
