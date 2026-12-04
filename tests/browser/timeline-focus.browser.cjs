@@ -9,7 +9,7 @@ test('timeline shows every lesson, opens at last taught, and preserves class ide
   assert.equal(await page.getByRole('button',{name:'Show all lessons',exact:true}).count(),0);
   assert.equal(await page.locator('[data-timeline-kind]:visible,[data-timeline-person]:visible,#teacher-timeline-title:visible,.timeline-description,.timeline-schedule').count(),0,'the selected class and Timeline tab already identify this view');
   assert.equal(await page.getByRole('button',{name:'Refresh timeline',exact:true}).count(),1);
-  assert.ok(await page.locator('.timeline-title h3[title^="Time zone:"]').first().getAttribute('title'),'time zone stays available on lesson times');
+  assert.ok(await page.locator('.timeline-when[title^="Time zone:"]').first().getAttribute('title'),'time zone stays available on lesson times');
   const taught=page.locator('[data-lesson-id="focus-1"]'),upcoming=page.locator('[data-lesson-id="focus-2"]');
   assert.equal(await taught.getAttribute('data-timeline-tone'),'past');assert.equal(await upcoming.getAttribute('data-timeline-tone'),'upcoming');
   assert.equal(await taught.getByText('Class billing',{exact:true}).count(),0);

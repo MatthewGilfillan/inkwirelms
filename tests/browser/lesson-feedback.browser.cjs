@@ -4,9 +4,11 @@ const recording='https://zoom.us/rec/share/fictional-recording?pwd=embedded-test
 test('teacher timeline separates during-class assessment and after-class transcript recaps, and opens the private demo parent infographic',async()=>{
  const {defaults,generateLessons}=await import('../../dist/course-model.mjs');const course={...defaults('Animal Farm'),weeks:2,startDate:'2026-10-31',startTime:'16:00',timeZone:'Asia/Shanghai'};course.lessons=generateLessons(course);let published=null,draft=null,revision=0,posted=0,demo=false,transcript=null,transcriptText="",folders=[];const now=Date.parse('2026-11-01T11:00:00Z');
  const roster=[{id:'a',name:'Alice DEMO',connected:false,parents:[]},{id:'b',name:'Bob DEMO',connected:false,parents:[]}];
+ let heldZoom;
  const browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_CHROME_CHANNEL?{channel:process.env.PLAYWRIGHT_CHROME_CHANNEL}:{})});const page=await browser.newPage({viewport:{width:1280,height:1000}}),errors=[];await page.clock.install({time:now});page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));
  const assessment={attendance:'present',ratings:{attitude:5,prepared:4,effort:3,learning:4},quote:'Promises are different from proof.',parentComment:'Please bring the reading journal.'};
- const overview=(teacher=false,isDemo=false)=>({teacher,demo:isDemo,zoomEnabled:teacher,serverNow:now,className:'Animal Farm DEMO',learnerName:teacher?undefined:'Alice DEMO',course:{...course,lessons:course.lessons.map((l,i)=>({...l,id:'legacy-'+(i+1),number:i+1,homework:i===0&&published?published.homework:l.homework,startsAt:now-60*60000,endsAt:i===0?now-1:now+60000,zoom:{meetingId:'12345678901',joinURL:'https://zoom.us/j/12345678901',recordingURL:i===0?recording:''},report:i===0&&published?{summary:published.summary,assessment:teacher?null:assessment,...(teacher?{assessments:roster.map(s=>({learnerId:s.id,name:s.name,...published.students[s.id]}))}:{})}:null}))}});
+ const zoomSummary='**What we learned**\nWe examined how the animals remember the original promises of the rebellion, and how their recollections differ from the written commandments.\n\n**Close reading**\nThe class traced a change in the narrator’s tone and supported two interpretations with a short quotation. We compared the wording of the first and last commandments and considered what each version asks the reader to accept.\n\n**Homework**\nChoose one quotation and explain how its language conveys power.';
+ const overview=(teacher=false,isDemo=false)=>({teacher,demo:isDemo,zoomEnabled:teacher,serverNow:now,className:'Animal Farm DEMO',learnerName:teacher?undefined:'Alice DEMO',course:{...course,lessons:course.lessons.map((l,i)=>({...l,id:'legacy-'+(i+1),number:i+1,title:i===0?'Allegory and power':l.title,section:i===0?'Animal Farm':l.section,goal:i===0?'Explain how a change in the commandments reveals a shift in power.':l.goal,homework:i===0&&published?published.homework:l.homework,startsAt:now-60*60000,endsAt:i===0?now-1:now+60000,zoom:{meetingId:'12345678901',joinURL:'https://zoom.us/j/12345678901',recordingURL:i===0?recording:'',recapStatus:i===0?'ready':'off',recapSummary:i===0?zoomSummary:''},report:i===0&&published?{summary:published.summary,assessment:teacher?null:assessment,...(teacher?{assessments:roster.map(s=>({learnerId:s.id,name:s.name,...published.students[s.id]}))}:{})}:null}))}});
  await page.route('**/api/**',async route=>{const p=new URL(route.request().url()).pathname;
   if(p==='/api/classes')return route.fulfill({json:{classes:[{id:cid,name:'Animal Farm DEMO',membership:'owner',overviewRevision:1,courseWeeks:2,courseFrequency:1,courseMinutes:120}]}});
   if(p.endsWith('/roster'))return route.fulfill({json:{students:roster.map(s=>({...s,demoParent:demo}))}});
@@ -15,7 +17,10 @@ test('teacher timeline separates during-class assessment and after-class transcr
   if(p.startsWith('/api/lesson-feedback/')&&p.endsWith('/overview'))return route.fulfill({json:overview(false,true)});
   if(p.endsWith('/overview'))return route.fulfill({json:{course,revision:1,serverNow:now}});
   if(p.startsWith('/api/zoom/')&&p.endsWith('/lessons/legacy-1')){
-   if(route.request().method()==='GET')return route.fulfill({json:{userId:'teacher',meeting:{canReadTranscript:true,revision:1,recordingURL:recording}}});
+   if(route.request().method()==='GET'){
+    if(heldZoom)await heldZoom;
+    return route.fulfill({json:{userId:'teacher',meeting:{canReadTranscript:true,revision:1,recordingURL:recording,recapStatus:'ready',recapSummary:zoomSummary}}});
+   }
    assert.deepEqual(route.request().postDataJSON(),{action:'read-transcript',expectedUserId:'teacher',revision:1});
    return route.fulfill({json:{text:'A fictional Zoom transcript viewed before saving.'}});
   }
@@ -66,8 +71,22 @@ test('teacher timeline separates during-class assessment and after-class transcr
  try{
   await page.goto((process.env.INKWIRE_TEST_ORIGIN||process.env.INKWIRE_TEST_BASE_URL||'http://127.0.0.1:8788')+'/teacher.html?view=classes&class='+cid);await page.getByRole('tab',{name:'Timeline',exact:true}).click();await page.locator('.timeline-lesson').first().waitFor();await page.waitForFunction(()=>!!document.querySelector('[data-timeline-feedback]:not(:disabled)'));
   const lesson=page.locator('.timeline-lesson').first();
-  assert.deepEqual(await lesson.locator('.timeline-actions-main :is(button,a)').allTextContents().then(values=>values.map(s=>s.trim())),
-    ['Lesson feedback','Assess activity / standards','Transcript & summary','Reschedule / cancel']);
+  assert.equal(await lesson.locator('.timeline-lesson-heading').getByRole('button',{name:'Reschedule / cancel'}).count(),1);
+  assert.equal(await lesson.locator('.timeline-tools').getByRole('button',{name:'Lesson feedback'}).count(),1);
+  assert.match(await lesson.locator('.timeline-tools').getByRole('link',{name:'Assess standards'}).getAttribute('href'),/activitySource=lesson%3Alegacy-1/);
+  const inline=lesson.locator('.timeline-goals + .timeline-class-summary');
+  await inline.getByText(/We examined how the animals/).waitFor();
+  assert.equal(await inline.getByText(/Choose one quotation/).isVisible(),false);
+  await inline.getByText('Read full summary',{exact:true}).click();
+  await inline.getByText(/Choose one quotation/).waitFor();
+  await inline.getByText('Show less',{exact:true}).click();
+  assert.equal(await lesson.locator('[data-timeline-recap], [data-zoom-review]').count(),1);
+  assert.equal(await page.locator('.timeline-lesson').nth(1).locator('.timeline-class-summary').count(),0);
+  for(const width of [390,320]){
+   await page.setViewportSize({width,height:844});
+   assert.ok(await lesson.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  }
+  await page.setViewportSize({width:1280,height:1000});
   const currentLesson=page.locator('.timeline-lesson').nth(1);
   assert.equal(await page.locator('[data-lesson-session]').count(),0);
   assert.equal(await currentLesson.locator('[data-lesson-status]').innerText(),'Scheduled now');
@@ -75,18 +94,20 @@ test('teacher timeline separates during-class assessment and after-class transcr
   assert.equal(await joinMeeting.getAttribute('href'),'https://zoom.us/j/12345678901');
   assert.equal(await joinMeeting.locator('svg').count(),1);
   assert.equal(await page.locator('[data-timeline-feedback]').first().isEnabled(),true);assert.equal(await page.locator('[data-timeline-feedback]').nth(1).isEnabled(),true);await page.clock.runFor(60020);
-  assert.equal(await currentLesson.locator('[data-lesson-status]').innerText(),'Past lesson');
+  assert.equal(await currentLesson.locator('[data-lesson-status]').innerText(),'Most recent lesson');
   assert.equal(await joinMeeting.count(),0);
   assert.equal(await lesson.getByRole('link',{name:'Watch Zoom recording'}).count(),0);
-  const viewRecording=lesson.getByRole('button',{name:'Recording & transcripts',exact:true});
-  const meetingDetails=lesson.getByText('Meeting details',{exact:true});
+  const viewRecording=lesson.getByRole('button',{name:'Recording, transcript & summary',exact:true});
+  const meetingDetails=lesson.getByText('Zoom lesson details',{exact:true});
   assert.ok((await meetingDetails.boundingBox()).x<(await viewRecording.boundingBox()).x);
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.evaluate(()=>document.documentElement.dataset.lmsTheme='dark');
   await viewRecording.click();
-  const recordingDialog=page.getByRole('dialog',{name:'Recording & transcripts'});
+  const recordingDialog=page.getByRole('dialog',{name:'Recording, transcript & summary'});
+  await recordingDialog.getByRole('tab',{name:'Recording',exact:true}).click();
   const watch=recordingDialog.getByRole('link',{name:'Watch Zoom recording',exact:true});
   assert.equal(await watch.getAttribute('href'),recording);
+  await recordingDialog.getByRole('tab',{name:'Transcript',exact:true}).click();
   await recordingDialog.getByRole('button',{name:'View Zoom transcript'}).click();
   await recordingDialog.getByText('A fictional Zoom transcript viewed before saving.',{exact:true}).waitFor();
   assert.equal(await recordingDialog.getByRole('button',{name:'Save Zoom transcript'}).count(),0);
@@ -95,10 +116,11 @@ test('teacher timeline separates during-class assessment and after-class transcr
     const color=await locator.evaluate(el=>getComputedStyle(el).color);
     assert.ok((luminance(color)+0.05)/(luminance(background)+0.05)>=4.5,JSON.stringify({color,background}));
   }
+  await recordingDialog.getByRole('tab',{name:'Recording',exact:true}).click();
   const colors=await watch.evaluate(el=>({text:getComputedStyle(el).color,film:getComputedStyle(el.querySelector('svg')).stroke,background:getComputedStyle(el).backgroundColor}));
   assert.equal(colors.text,colors.film);
   await checkContrast(watch,colors.background);
-  await recordingDialog.getByRole('button',{name:'Close lesson recording'}).click();
+  await recordingDialog.getByRole('button',{name:'Close recording, transcript & summary'}).click();
   await page.locator('[data-timeline-feedback]').first().click();await page.locator('[data-feedback-student]').first().waitFor();assert.equal(await page.locator('#lesson-feedback-title').count(),1);
   const a=page.locator('[data-feedback-student="a"]');
   for(const [label,score]of[['Attitude',5],['Prepared for class',4],['Effort / focus',3],['Learning outcomes',4]]){
@@ -115,10 +137,15 @@ test('teacher timeline separates during-class assessment and after-class transcr
   await feedback.getByRole('button',{name:'Publish student assessments'}).click();
   await feedback.getByText('Published to the connected student and parent dashboards.',{exact:true}).waitFor();
   await feedback.getByRole('button',{name:'Close lesson feedback'}).click();
-  await lesson.getByRole('button',{name:'Transcript & summary',exact:true}).click();
-  const summary=page.getByRole('dialog',{name:'Transcript & summary',exact:true});
-  await summary.locator('[data-feedback-status]').waitFor();
-  assert.equal(await summary.getByRole('tablist').count(),0);
+  const summary=page.getByRole('dialog',{name:'Recording, transcript & summary',exact:true});
+  let releaseZoom;
+  heldZoom=new Promise(resolve=>{releaseZoom=resolve;});
+  try{
+   await lesson.getByRole('button',{name:'Recording, transcript & summary',exact:true}).click();
+   await summary.getByRole('tab',{name:'Transcript',exact:true}).waitFor();
+   await summary.locator('#feedback-transcript').waitFor();
+  }finally{releaseZoom();heldZoom=null;}
+  assert.equal(await summary.getByRole('tablist').count(),1);
   assert.equal(await summary.locator('[data-feedback-roster]').isVisible(),false);
   await checkContrast(summary.locator('[data-feedback-lesson]'),await summary.evaluate(el=>getComputedStyle(el).backgroundColor));
   await checkContrast(summary.locator('[data-feedback-status]'),await summary.evaluate(el=>getComputedStyle(el).backgroundColor));
@@ -127,21 +154,34 @@ test('teacher timeline separates during-class assessment and after-class transcr
   assert.equal(transcript,null);
   assert.equal(await summary.getByRole('link',{name:'Download transcript'}).count(),0);
   await summary.getByRole('button',{name:'Hide transcript',exact:true}).click();
-  await summary.locator('#feedback-teacher-speaker').fill('Matthew');await summary.locator('#feedback-transcript').setInputFiles({name:'Fictional.txt',mimeType:'text/plain',buffer:Buffer.from('Matthew: Fictional transcript for the demonstration class.\n')});
+  await summary.locator('#feedback-transcript').setInputFiles({name:'Fictional.txt',mimeType:'text/plain',buffer:Buffer.from('Matthew: Fictional transcript for the demonstration class.\n')});
   await page.getByRole('button',{name:'Save uploaded transcript',exact:true}).click();
   await page.getByText('Transcript saved in Class files → Class transcripts.',{exact:true}).waitFor();
   await page.getByRole('button',{name:'View transcript',exact:true}).click();
   await page.getByText('Matthew: Fictional transcript for the demonstration class.',{exact:true}).waitFor();
   assert.equal(await page.getByRole('link',{name:'Download transcript',exact:true}).getAttribute('href'),transcript.downloadURL);
+  await summary.locator('#feedback-transcript').setInputFiles([]);
+  const transcriptTab=summary.getByRole('tab',{name:'Transcript',exact:true});
+  await transcriptTab.focus();await page.keyboard.press('ArrowRight');
+  assert.equal(await summary.getByRole('tab',{name:'Summary',exact:true}).getAttribute('aria-selected'),'true');
+  await summary.locator('.materials-speakers>summary').click();
+  await summary.locator('#feedback-teacher-speaker').fill('Matthew');
   await page.getByRole('button',{name:'Generate & publish class summary',exact:true}).click();await page.getByText('Published to the connected student and parent dashboards.',{exact:true}).waitFor();assert.equal(posted,1);assert.equal(await summary.locator('[data-feedback-preview]').isVisible(),false);
   await page.setViewportSize({width:390,height:844});assert.equal(await page.locator('.lesson-feedback').evaluate(el=>el.scrollWidth<=el.clientWidth),true);await page.locator('.lesson-feedback').screenshot({path:'/tmp/inkwire-feedback-mobile.png'});
-  await page.getByRole('button',{name:'Close transcript & summary',exact:true}).click();await page.locator('.timeline-assessments>summary').first().click();await page.locator('#class-panel-timeline [data-assessed-student="a"]').waitFor();assert.equal(await page.locator('#class-panel-timeline .timeline-assessment-table thead th').count(),5);assert.equal(await page.locator('[data-assessed-student="a"] .timeline-rating').count(),4);assert.match(await page.locator('[data-assessed-student="a"]').innerText(),/Alice DEMO/);assert.match(await page.locator('[data-assessed-student="b"]').innerText(),/Absent/);assert.equal(await page.locator('[data-assessed-student="b"] .timeline-rating').count(),0);assert.equal(await page.locator('[data-assessed-student="b"] .timeline-rating-empty').count(),4);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-  await lesson.getByRole('button',{name:'Transcript & summary',exact:true}).click();
+  await page.getByRole('button',{name:'Close recording, transcript & summary',exact:true}).click();await page.locator('.timeline-assessments>summary').first().click();await page.locator('#class-panel-timeline [data-assessed-student="a"]').waitFor();assert.equal(await page.locator('#class-panel-timeline .timeline-assessment-table thead th').count(),5);assert.equal(await page.locator('[data-assessed-student="a"] .timeline-rating').count(),4);assert.match(await page.locator('[data-assessed-student="a"]').innerText(),/Alice DEMO/);assert.match(await page.locator('[data-assessed-student="b"]').innerText(),/Absent/);assert.equal(await page.locator('[data-assessed-student="b"] .timeline-rating').count(),0);assert.equal(await page.locator('[data-assessed-student="b"] .timeline-rating-empty').count(),4);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await lesson.getByRole('button',{name:'Recording, transcript & summary',exact:true}).click();
+  await summary.getByRole('tab',{name:'Summary',exact:true}).click();
   await summary.getByText('Correct the published summary or homework',{exact:true}).click();
-  await summary.locator('#feedback-correct-summary').fill('**Lesson overview**\nThe class explored allegory and supported ideas with evidence.');
+  await summary.locator('#feedback-correct-summary').fill('**Lesson overview**\nThe class explored allegory and supported ideas with evidence. We returned to the windmill passages and compared what the animals see with what they are told. Each group read a different part aloud and identified the words that changed the tone of the scene. We then put the passages back in order, tracing the effect of those choices across *four chapters*. Each student selected a quotation for the next lesson.');
   await summary.getByRole('button',{name:'Publish corrections',exact:true}).click();
   await summary.getByText('Published to the connected student and parent dashboards.',{exact:true}).waitFor();
-  await summary.getByRole('button',{name:'Close transcript & summary',exact:true}).click();
+  await summary.getByRole('button',{name:'Close recording, transcript & summary',exact:true}).click();
+  await inline.locator('[data-summary-lead]').getByText(/The class explored allegory/).waitFor();
+  assert.equal(await inline.getByText(/We examined how the animals/).count(),0);
+  await inline.getByText('Read full summary',{exact:true}).click();
+  await inline.locator('em').filter({hasText:'four chapters'}).waitFor();
+  assert.equal(await inline.locator('.timeline-summary-excerpt').isVisible(),false);
+  await inline.getByText('Show less',{exact:true}).click();
   await lesson.locator('.timeline-assessments>summary').click();
   await lesson.locator('[data-assessed-student="a"] [aria-label="Attitude: 5 out of 5"]').waitFor();
   await page.setViewportSize({width:1280,height:1000});

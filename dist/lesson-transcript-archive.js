@@ -13,6 +13,12 @@ export async function encodeTranscriptFile(file) {
   return {filename:file.name, fileData:'data:text/plain;base64,' + encoded};
 }
 
+async function readSavedTranscript(saved) {
+  const response=await fetch(saved.downloadURL,{credentials:'same-origin',mode:'same-origin',cache:'no-store',signal:AbortSignal.timeout(15000)});
+  if(!response.ok)throw Error('Could not open the saved transcript. Check Class files and try again.');
+  return response.blob();
+}
+
 export function createLessonTranscriptArchive({root, fileInput, uploadButton}) {
   const canSave=Boolean(fileInput&&uploadButton);
   const previewId='lesson-transcript-text-'+(++previewCount);
@@ -68,7 +74,7 @@ export function createLessonTranscriptArchive({root, fileInput, uploadButton}) {
     zoomButton.disabled = viewButton.disabled = busy;
     if(canSave){
       uploadButton.hidden = Boolean(saved);
-      uploadButton.disabled = busy || !state || !fileInput.files.length;
+      uploadButton.disabled = busy || !state?.feedbackPath || !fileInput.files.length;
     }
   }
 
@@ -114,7 +120,7 @@ export function createLessonTranscriptArchive({root, fileInput, uploadButton}) {
     preview.textContent = '';
     status.textContent = [result.transcript ? 'Transcript saved in Class files → Class transcripts.' : result.transcriptMessage,
       result.summaryStatus === 'ready' ? 'The class recap is available on the timeline.' : result.summaryMessage].filter(Boolean).join(' ');
-    if (result.transcript || result.summaryStatus === 'ready') state.onChanged?.();
+    if (result.transcript || result.summaryStatus === 'ready') state.onChanged?.(result);
   }
 
   zoomButton.onclick = () => run(async (context, live) => {
@@ -145,9 +151,7 @@ export function createLessonTranscriptArchive({root, fileInput, uploadButton}) {
     let text;
     if(context.saved){
       status.textContent = 'Loading saved transcript…';
-      const response = await fetch(context.saved.downloadURL, {credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(15000)});
-      if (!response.ok) throw Error('Could not open the saved transcript. Check Class files and try again.');
-      text = await response.text();
+      text = await (await readSavedTranscript(context.saved)).text();
     }else{
       status.textContent = 'Loading transcript from Zoom…';
       const result = await api(context.zoomPath, {action:'read-transcript',
@@ -161,5 +165,15 @@ export function createLessonTranscriptArchive({root, fileInput, uploadButton}) {
   });
   fileInput?.addEventListener('change', render);
   clear();
-  return {clear, checkZoom, open(context) { clear(); state = context; render(); }};
+  async function summaryFile() {
+    const selected=fileInput?.files[0], saved=state?.saved;
+    if(selected)return encodeTranscriptFile(selected);
+    if(!saved)throw Error('Choose a transcript in the Transcript tab first.');
+    const blob=await readSavedTranscript(saved);
+    return encodeTranscriptFile(new File([blob],saved.filename,{type:'text/plain'}));
+  }
+  return {clear,checkZoom,summaryFile,
+    open(context) {clear();state=context;render();},
+    update(patch) {if(state){Object.assign(state,patch);render();}}
+  };
 }

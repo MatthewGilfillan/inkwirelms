@@ -17,10 +17,19 @@ test('teacher adds Zoom details and student sees join details without teacher se
   assert.equal(await teacher.getByRole('link',{name:'Watch Zoom recording',exact:true}).count(),0);
   f.db.prepare("UPDATE zoom_lessons SET recording_url=? WHERE class_id=?").run('https://zoom.us/rec/share/class-review',f.classId);
   await teacher.reload();
-  await teacher.getByRole('button',{name:'Recording & transcripts',exact:true}).click();
-  const watch=teacher.getByRole('dialog',{name:'Recording & transcripts'}).getByRole('link',{name:'Watch Zoom recording'});
+  await teacher.getByRole('button',{name:'Recording, transcript & summary',exact:true}).click();
+  await teacher.getByRole('tab',{name:'Recording',exact:true}).click();
+  const watch=teacher.getByRole('dialog',{name:'Recording, transcript & summary'}).getByRole('link',{name:'Watch Zoom recording'});
   await watch.waitFor();
   assert.equal(await watch.getAttribute('href'),'https://zoom.us/rec/share/class-review');
+  const materials=teacher.getByRole('dialog',{name:'Recording, transcript & summary'});
+  await materials.getByRole('tab',{name:'Summary',exact:true}).click();
+  await materials.getByText('Correct the Zoom recap',{exact:true}).click();
+  await materials.getByLabel('Shared Zoom recap',{exact:true}).fill('The class revised a claim using a second piece of evidence.');
+  await materials.getByRole('button',{name:'Save corrected recap',exact:true}).click();
+  await materials.getByText('Corrected Zoom recap saved.',{exact:true}).waitFor();
+  assert.equal(f.db.prepare('SELECT recap_summary FROM zoom_lessons WHERE class_id=?').get(f.classId).recap_summary,'The class revised a claim using a second piece of evidence.');
+
   await student.reload();
   await student.getByRole('button',{name:'Recording & recap',exact:true}).click();
   const recap=student.getByRole('dialog',{name:'Recording and recap'});
@@ -89,14 +98,14 @@ test('teacher files a Zoom transcript, follows up for the recap and opens the sa
    }
    await refresh();
   },f.classId);
-  const open=page.getByRole('button',{name:'Recording & transcripts',exact:true});
+  const open=page.getByRole('button',{name:'Recording, transcript & summary',exact:true});
   await open.click();
-  const dialog=page.getByRole('dialog',{name:'Recording & transcripts'});
+  const dialog=page.getByRole('dialog',{name:'Recording, transcript & summary'});
   await dialog.getByRole('button',{name:'Get lesson transcript'}).click();
   const download=dialog.getByRole('link',{name:'Download transcript'});await download.waitFor();
   const fileURL=await download.getAttribute('href');
   await dialog.getByRole('button',{name:'View transcript'}).click();await dialog.getByText(speech,{exact:true}).waitFor();
-  await dialog.getByRole('button',{name:'Close lesson recording'}).click();
+  await dialog.getByRole('button',{name:'Close recording, transcript & summary'}).click();
   await page.getByRole('button',{name:'Class transcripts',exact:true}).click();
   const classFile=page.locator('#files .class-file').getByRole('link',{name:/Download/});await classFile.waitFor();
   assert.equal(await classFile.getAttribute('href'),fileURL);

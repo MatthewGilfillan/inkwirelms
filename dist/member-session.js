@@ -3,7 +3,7 @@ import {loadOrganisationBranding} from './organisation-branding.js';
 loadOrganisationBranding();
 import {createAssignmentDashboard} from './assignments-workspace.js?v=20261124-assignment-index';
 import {createClassFiles} from './class-files.js?v=20261123-class-transcripts';
-import {createMemberCourse} from './member-course.js?v=20261124-assignment-index';
+import {createMemberCourse} from './member-course.js?v=20261204-lesson-layout';
 import {api,escape,signOut} from './workspace-shared.js';
 const role=document.body.dataset.memberRole,list=document.querySelector('#class-list'),status=document.querySelector('#dashboard-status'),retry=document.querySelector('#retry-classes');
 const assignmentRoot=document.createElement('section');assignmentRoot.className='member-assignments';list.before(assignmentRoot);const assignmentDashboard=createAssignmentDashboard({root:assignmentRoot,parent:role==='parent'});
