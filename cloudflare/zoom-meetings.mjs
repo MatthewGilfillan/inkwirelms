@@ -1,5 +1,6 @@
 import {recoverZoomRecaps} from './zoom-connection.mjs';
 import {fetchZoomTranscript} from './zoom-transcripts.mjs';
+import {followUpZoomLesson,transcriptMessage} from './zoom-lesson-followup.mjs';
 import { hasAccountAccess } from './account-access.mjs';
 import {zoomEnabled,zoomConfigured,zoomAPI,zoomError} from './zoom-connection.mjs';
 import {meetingDetails} from '../dist/zoom-model.mjs';
@@ -7,7 +8,8 @@ import {lessonStart} from '../dist/lesson-feedback-model.mjs';
 import {limitClassAction} from './classes.mjs';
 import {formatSummaryText} from '../dist/summary-format.mjs';
 import {weeklyZoomMap,weeklyMeetingFor} from './zoom-weekly.mjs';
-import {findClassTranscript,saveClassTranscript} from './class-transcripts.mjs';
+import {findClassTranscript} from './class-transcripts.mjs';
+import {recoverTranscriptOccurrence} from './zoom-transcript-recovery.mjs';
 export async function zoomLessonMap(env,classId,teacher=false,lessons=[]){
  if(!zoomEnabled(env))return new Map();const rows=(await env.DB.prepare('SELECT z.*,COALESCE((SELECT 1-reconnect_required FROM zoom_connections WHERE user_id=z.connection_user_id),0) AS host_connected FROM zoom_lessons z WHERE class_id=?').bind(classId).all()).results;
  const map=new Map(rows.map(row=>[row.lesson_id,projectZoomMeeting(row,teacher)])),weekly=await weeklyZoomMap(env,classId,teacher);for(const [index,lesson] of lessons.entries()){const id=lesson.id||'legacy-'+(index+1);if(!map.has(id)){const meeting=weeklyMeetingFor(weekly,lesson);if(meeting)map.set(id,meeting);}}return map;
@@ -22,33 +24,62 @@ export async function endZoomForLesson(env,cid,lid){
  await recoverZoomRecaps(env,row.connection_user_id,cid,lid);
 }
 const json=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store'}});
+async function followUpStatus(env,cid,lid,uuid) {
+ const job=uuid&&await env.DB.prepare('SELECT status,max(available_at,lease_until) AS next_at FROM zoom_recap_jobs WHERE class_id=? AND lesson_id=? AND meeting_uuid=?').bind(cid,lid,uuid).first();
+ const check=job||await env.DB.prepare("SELECT CASE WHEN attempts>=12 THEN 'failed' ELSE 'pending' END AS status,next_check_at AS next_at FROM zoom_occurrence_checks WHERE class_id=? AND lesson_id=?").bind(cid,lid).first();
+ return check?{status:check.status,nextAt:check.status==='pending'?check.next_at:null}:null;
+}
 export async function handleZoomMeetings(request,env,user,{readJSON}){try{
  if(!hasAccountAccess(user))zoomError('Please sign in.',401);if(!zoomEnabled(env))zoomError('Zoom meeting setup is not enabled yet.',503);
  const match=new URL(request.url).pathname.match(/^\/api\/zoom\/classes\/([a-f0-9-]{36})\/lessons\/([a-zA-Z0-9-]{1,80})$/);if(!match)zoomError('Lesson not found.',404);const [,cid,lid]=match,teacher=user.requestedRole==='teacher';if(!['teacher','student','parent'].includes(user.requestedRole))zoomError('Class not found.',404);
  const row=await env.DB.prepare(`SELECT c.id,o.content,o.revision AS course_revision FROM classes c LEFT JOIN course_overviews o ON o.class_id=c.id WHERE c.id=? AND c.deleted_at IS NULL AND ${teacher?'(c.owner_id=? OR EXISTS(SELECT 1 FROM class_teachers t WHERE t.class_id=c.id AND t.user_id=?))':user.requestedRole==='student'?'EXISTS(SELECT 1 FROM class_students s JOIN learners l ON l.id=s.learner_id WHERE s.class_id=c.id AND l.user_id=?)':'EXISTS(SELECT 1 FROM class_students s JOIN learner_parents p ON p.learner_id=s.learner_id WHERE s.class_id=c.id AND p.parent_id=?)'}`).bind(cid,user.id,...(teacher?[user.id]:[])).first();
  const course=row?.content?JSON.parse(row.content):null,lesson=course?.lessons?.find((l,i)=>(l.id||'legacy-'+(i+1))===lid);if(!lesson)zoomError('Lesson not found.',404);
  const get=()=>env.DB.prepare('SELECT z.*,COALESCE((SELECT 1-reconnect_required FROM zoom_connections WHERE user_id=z.connection_user_id),0) AS host_connected FROM zoom_lessons z WHERE class_id=? AND lesson_id=?').bind(cid,lid).first();let current=await get();
- if(request.method==='GET')return json({userId:user.id,meeting:projectZoomMeeting(current,teacher)||weeklyMeetingFor(await weeklyZoomMap(env,cid,teacher),lesson),configured:teacher&&zoomConfigured(env)});
+ if(request.method==='GET'){
+  const meeting=projectZoomMeeting(current,teacher)||weeklyMeetingFor(await weeklyZoomMap(env,cid,teacher),lesson);
+  return json({userId:user.id,meeting,configured:teacher&&zoomConfigured(env),...(teacher&&meeting?.autoRecap?{followUp:await followUpStatus(env,cid,lid,current?.meeting_uuid)}:{})});
+ }
  if(request.method!=='POST')zoomError('Use GET or POST.',405);if(!teacher)zoomError('Only teachers can change meeting details.',403);if(request.headers.get('Origin')!==env.APP_ORIGIN||request.headers.get('Sec-Fetch-Site')==='cross-site')zoomError('Invalid origin.',403);
  const input=await readJSON(request,20000);if(input.expectedUserId!==user.id)zoomError('Your account changed. Reload the meeting settings.',401);if(!Number.isInteger(input.revision)||input.revision!==(current?.revision||0))zoomError('The meeting changed. Reopen its settings.',409);if(!await limitClassAction(env,user.id,'zoom-meeting',60))zoomError('Please wait a moment before trying again.',429);
  if(input.action==='read-transcript'||input.action==='save-transcript'){
   const save=input.action==='save-transcript';
-  if(save){const existing=await findClassTranscript(env,cid,lid);if(existing)return json({transcript:existing});}
-  if(!current?.connection_user_id||!current.meeting_uuid||current.meeting_state!=='ended')zoomError('No completed Zoom session is linked to this lesson yet.',409);
-  const connection=await env.DB.prepare('SELECT zoom_user_id,account_id FROM zoom_connections WHERE user_id=?').bind(current.connection_user_id).first();
-  if(!connection)zoomError('The host needs to reconnect Zoom before this transcript can be viewed.',409);
-  if(!await limitClassAction(env,user.id,'zoom-transcript-view',8))zoomError('Please wait a moment before loading another transcript.',429);
+  const includeSummary=save&&input.importSummary===true;
+  if(save&&!includeSummary){
+   const existing=await findClassTranscript(env,cid,lid,current?.meeting_uuid);
+   if(existing)return json({transcript:existing});
+  }
+  if(!current?.connection_user_id||!current.meeting_uuid||current.meeting_state!=='ended')current=await recoverTranscriptOccurrence(env,cid,lid,course,lesson,current,row.course_revision);
+  const connection=await env.DB.prepare('SELECT zoom_user_id,account_id,reconnect_required FROM zoom_connections WHERE user_id=?').bind(current.connection_user_id).first();
+  if(!connection||connection.reconnect_required)zoomError('The host needs to reconnect Zoom before this lesson can be checked.',409);
+  if(!await limitClassAction(env,user.id,'zoom-transcript-view',8))zoomError('Please wait a moment before checking Zoom again.',429);
+  const meeting={...current,...connection};
+  if(save){
+   let result;
+   try{result=await followUpZoomLesson(env,{user,meeting,lesson,courseRevision:row.course_revision,includeSummary});}
+   catch(error){if(error.status)throw error;zoomError('Zoom could not verify the requested lesson materials. Reopen the lesson and check its meeting.',409);}
+   await recoverZoomRecaps(env,current.connection_user_id,cid,lid);
+   if(!includeSummary){
+    if(!result.file)zoomError(transcriptMessage(result.transcriptError),409);
+    return json({transcript:result.file});
+   }
+   const ready=result.meeting.recap_status==='ready';
+   if(ready&&result.file&&(!current.auto_quiz||current.quiz_status!=='waiting')){
+    await env.DB.prepare(`UPDATE zoom_recap_jobs SET status='done',lease_until=0
+      WHERE class_id=? AND lesson_id=? AND meeting_uuid=? AND status<>'done' AND lease_until<=?
+      AND EXISTS(SELECT 1 FROM zoom_lessons z WHERE z.class_id=zoom_recap_jobs.class_id AND z.lesson_id=zoom_recap_jobs.lesson_id
+        AND z.meeting_uuid=zoom_recap_jobs.meeting_uuid AND z.revision=? AND z.recap_status='ready' AND (z.auto_quiz=0 OR z.quiz_status<>'waiting'))`)
+      .bind(cid,lid,current.meeting_uuid,Date.now(),result.meeting.revision).run();
+   }
+   const summaryMessage=ready?'':result.summaryError?.zoomStatus===403?'Zoom denied access to the meeting summary. Check the host’s summary permission.':'Zoom has not supplied a summary for this session yet.';
+   return json({transcript:result.file,transcriptMessage:result.file?'':transcriptMessage(result.transcriptError),
+    summaryStatus:ready?'ready':'waiting',summaryMessage,followUp:current.auto_recap?await followUpStatus(env,cid,lid,current.meeting_uuid):null});
+  }
   let transcript;
-  try{transcript=await fetchZoomTranscript(env,{...current,...connection});}
-  catch{zoomError('Zoom has not supplied an accessible transcript for this lesson. It may still be processing, or the host may need to check transcript permissions in Zoom.',409);}
-  // Use only the linked occurrence. Keep credentials and download tokens server-side.
+  try{transcript=await fetchZoomTranscript(env,meeting);}catch(error){zoomError(transcriptMessage(error),409);}
   const latest=await get();
   if(!latest||latest.revision!==current.revision||latest.meeting_uuid!==current.meeting_uuid)zoomError('The lesson meeting changed. Open it again.',409);
-  if(save){
-   const filename=(lesson.date?lesson.date+' - ':'')+(lesson.title||'Lesson').replace(/[\\/\x00-\x1f\x7f]/g,'_').slice(0,95)+' - Zoom transcript.txt';
-   return json({transcript:await saveClassTranscript(env,user,{classId:cid,lessonId:lid,courseRevision:row.course_revision,filename,bytes:new TextEncoder().encode(transcript.text),meeting:{...current,...connection}})});
-  }
-  await recoverZoomRecaps(env,current.connection_user_id,cid,lid);return json({text:transcript.text,recordingURL:transcript.recordingURL});
+  await recoverZoomRecaps(env,current.connection_user_id,cid,lid);
+  return json({text:transcript.text,recordingURL:transcript.recordingURL});
  }else if(input.action==='save'){
   if(current?.connection_user_id)zoomError('This meeting is managed by Ink Wire. Remove it before attaching a different meeting.',409);
   if(current&&!current.meeting_id)zoomError('Review the incomplete setup in Zoom, then remove the lesson link before attaching its details.',409);

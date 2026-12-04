@@ -6,9 +6,9 @@ import {createAssignments} from './assignments-workspace.js?v=20261124-assignmen
 import {createAssessmentWorkspace} from './assessment-workspace.js?v=20261118-class-identity';
 import {createClassSetup} from './class-setup.js?v=20261103-standards';
 import {createClassFiles} from './class-files.js?v=20261123-class-transcripts';
-import {createMemberCourse} from './member-course.js?v=20261124-assignment-index';
+import {createMemberCourse} from './member-course.js?v=20261204-lesson-layout';
 import {api,escape,copy,signOut,requestId} from './workspace-shared.js';
-import {createCoursePlanner} from './course-planner.js?v=20261123-feedback-dialogs';
+import {createCoursePlanner} from './course-planner.js?v=20261204-lesson-layout';
 import {courseIcon} from './course-overview.js?v=20261123-class-settings';
 import {unitMeter} from './learning-workspace.js?v=20261108-segments';
 import {createTeacherCalendar} from './teacher-calendar.js?v=20261119-class-palettes';

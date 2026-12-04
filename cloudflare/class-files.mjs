@@ -46,6 +46,36 @@ async function reserveAI(env,row){
     AND COALESCE((SELECT sum(bytes) FROM course_resources WHERE class_id=?),0)+COALESCE((SELECT sum(bytes) FROM class_files WHERE class_id=? AND ai_enabled=1),0)+?<=41943040 RETURNING id`).bind(row.id,row.class_id,row.class_id,row.class_id,row.class_id,row.bytes).first();
   if(!result)throw Error('AI can use up to 8 files / 40 MiB per class. Turn off AI for an unused file first.');
 }
+// A worker can stop after reserving quota or revoking a download. Recover only
+// expired, old reservations under a new lease; never touch an active upload.
+export async function recoverClassFiles(env,classId){
+  const now=Date.now(),cutoff=now-30*60000;
+  const rows=(await env.DB.prepare(`SELECT * FROM class_files WHERE class_id=? AND ready=0
+    AND transcript_lesson_id IS NULL AND lock_until<=? AND created_at<? ORDER BY created_at LIMIT 32`).bind(classId,now,cutoff).all()).results;
+  for(const row of rows){
+    const token=crypto.randomUUID();
+    const claimed=await env.DB.prepare(`UPDATE class_files SET lock_token=?,lock_until=? WHERE id=? AND class_id=?
+      AND ready=0 AND lock_until<=? AND created_at<? RETURNING id`).bind(token,now+180000,row.id,classId,now,cutoff).first();
+    if(!claimed)continue;
+    try{
+      const object=await env.WORKSHEETS.get(row.storage_key);
+      if(object){
+        if(row.provider_file_id)await deleteProviderFile(env,row.provider_file_id);
+        // Preserve uploaded bytes as a private teacher file. Sharing must be
+        // chosen again because the original operation never committed it.
+        await env.DB.prepare(`UPDATE class_files SET ready=1,ai_enabled=0,provider_file_id=NULL,student_download=0,revision=revision+1,
+          lock_token=NULL,lock_until=0 WHERE id=? AND lock_token=?`).bind(row.id,token).run();
+      }else{
+        if(row.provider_file_id)await deleteProviderFile(env,row.provider_file_id);
+        await env.DB.prepare('DELETE FROM class_files WHERE id=? AND lock_token=?').bind(row.id,token).run();
+      }
+    }catch{
+      // Preserve the row (including its provider pointer) if storage or provider
+      // cleanup is unavailable. A later authorized file mutation can retry.
+      await env.DB.prepare('UPDATE class_files SET lock_token=NULL,lock_until=0 WHERE id=? AND lock_token=?').bind(row.id,token).run();
+    }
+  }
+}
 export async function handleClassFiles(request,env,user,{json,fail,readJSON}){
   if(!hasAccountAccess(user))return fail('Please sign in.',401,'UNAUTHENTICATED');
   const match=new URL(request.url).pathname.match(/^\/api\/class-files\/classes\/([a-f0-9-]{36})(?:\/([a-f0-9-]{36})\/download)?$/);if(!match)return fail('Not found.',404);
@@ -70,6 +100,7 @@ export async function handleClassFiles(request,env,user,{json,fail,readJSON}){
   if(request.headers.get('Origin')!==env.APP_ORIGIN||request.headers.get('Sec-Fetch-Site')==='cross-site')return fail('Invalid origin.',403,'INVALID_ORIGIN');
   if(!env.WORKSHEETS)return fail('File storage is not connected.',503);
   if(!await limitClassAction(env,user.id,'class-files',60))return fail('Too many file changes. Try again in 15 minutes.',429);
+  await recoverClassFiles(env,classId);
   if(request.headers.get('Content-Type')?.includes('application/json')){
     let input;try{input=await readJSON(request,2000);}catch{return fail('Choose a file and sharing settings.',400);}
     if(input.action==='create-folder'){

@@ -58,7 +58,9 @@ export async function handleGoogleFormsImports(request,env,user,{readJSON,fetche
   const claimed=await env.DB.prepare("UPDATE google_forms_imports SET phase='reading' WHERE id=? AND phase='pending' AND expires_at>? RETURNING id").bind(row.id,now).first();
   if(!claimed)return fail('This connection link has already been used.',409);
   try{
-    const response=await fetcher('https://forms.googleapis.com/v1/forms/'+encodeURIComponent(row.form_id),{headers:{Authorization:'Bearer '+body.accessToken},redirect:'error',signal:AbortSignal.timeout(30000)});
+    const response=await fetcher('https://forms.googleapis.com/v1/forms/'+encodeURIComponent(row.form_id),{headers:{Authorization:'Bearer '+body.accessToken},redirect:'manual',signal:AbortSignal.timeout(30000)});
+    // Reject redirects rather than forwarding the one-use Google bearer token.
+    if(response.status>=300&&response.status<400){await response.body?.cancel();throw Error('Google returned a redirect. Connect again and use the original form editor link.');}
     if(!response.ok){await response.body?.cancel();throw Error(response.status===401?'Google access expired. Connect again.':response.status===403?'Google could not read this form. Use an account with editor access and check that Google Forms API is enabled.':'Form not found. Check its editor link in Ink Wire.');}
     const reader=response.body.getReader(),parts=[];let size=0;
     try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>2*1024*1024){await reader.cancel();throw Error('This form is too large. Import a smaller copy.');}parts.push(value);}}finally{reader.releaseLock();}

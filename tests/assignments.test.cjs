@@ -10,6 +10,45 @@ async function startAndWrite(f,id,who='student',value='My first answer'){
 }
 async function submit(f,id,pages,who='student'){return send(f,who,`/classes/${f.classId}/${id}`,{action:'submit',pages});}
 async function detail(f,id,who='teacher'){return send(f,who,`/classes/${f.classId}/${id}`);}
+function interruptIndexOnce(f){
+ const put=f.env.WORKSHEETS.put.bind(f.env.WORKSHEETS);let fail=true;
+ f.env.WORKSHEETS.put=async(key,...args)=>{if(fail&&key===`assignments/${f.classId}/index.json`){fail=false;return null;}return put(key,...args);};
+}
+test('written submissions resume the same request after the snapshot succeeds and index CAS fails',async()=>{
+ const f=await fixture();try{
+  const id=await draft(f);await activate(f,id);const page=await startAndWrite(f,id),route=`/classes/${f.classId}/${id}`;
+  const body={action:'submit',requestId:randomUUID(),pages:[{id:page.pid,version:page.version}]};interruptIndexOnce(f);
+  await send(f,'student',route,body,409);const key=`assignments/${f.classId}/${id}/${f.learnerId}/${body.requestId}/pages/${page.pid}.json`,original=new TextDecoder().decode(f.objects.get(key).bytes);
+  await send(f,'student',route,body);await send(f,'student',route,body);
+  const row=(await detail(f,id)).recipients.find(r=>r.learnerId===f.learnerId);
+  assert.equal(row.status,'submitted');assert.equal(row.attempts.length,1);assert.equal(new TextDecoder().decode(f.objects.get(key).bytes),original);
+ }finally{f.db.close();}
+});
+test('a partially published review resumes once, preserving its original annotations',async()=>{
+ const f=await fixture();try{
+  const id=await draft(f);await activate(f,id);const page=await startAndWrite(f,id);await submit(f,id,[{id:page.pid,version:page.version}]);
+  const row=(await detail(f,id)).recipients.find(r=>r.learnerId===f.learnerId),route=`/classes/${f.classId}/${id}`;
+  const body={action:'review',requestId:randomUUID(),learnerId:row.learnerId,attempt:row.attempt,reviewVersion:row.reviewVersion,status:'reviewed',feedback:'Use the evidence.',pageVersions:{[page.pid]:1}};
+  interruptIndexOnce(f);await send(f,'teacher',route,body,409);
+  await send(f,'teacher',route,{...body,feedback:'Different review with the same ID'},409);
+  await send(f,'teacher',route,body);await send(f,'teacher',route,body);
+  const reviewed=(await detail(f,id)).recipients.find(r=>r.learnerId===f.learnerId);assert.equal(reviewed.status,'reviewed');assert.equal(reviewed.attempts[0].events.length,1);assert.equal(reviewed.feedback,'Use the evidence.');
+ }finally{f.db.close();}
+});
+test('multi-page submission retries preserve already copied PDF bytes and reject a changed selection',async()=>{
+ const f=await fixture();try{
+  const id=await draft(f);await activate(f,id);const page=await startAndWrite(f,id),pid=randomUUID(),asset=randomUUID();
+  const {seedState}=await import('../src/notebook-sync.mjs'),document={type:'doc',content:[{type:'pdfPrintout',attrs:{assetId:asset,page:0,x:24,y:24,width:595,height:842,originalWidth:595,originalHeight:842,background:true}}]};
+  f.db.prepare("INSERT INTO notebook_pages VALUES(?,?,?,?,?,'note',?,?,1,?)").run(f.classId,f.learnerId,pid,'printouts','Evidence',JSON.stringify(document),seedState(document),Date.now());
+  await f.env.WORKSHEETS.put(`notebook-pdfs/${f.classId}/${f.learnerId}/${pid}/${asset}.pdf`,'%PDF-fixture');
+  const route=`/classes/${f.classId}/${id}`,body={action:'submit',requestId:randomUUID(),pages:[{id:page.pid,version:page.version},{id:pid,version:1}]};
+  const put=f.env.WORKSHEETS.put.bind(f.env.WORKSHEETS);let fail=true;
+  f.env.WORKSHEETS.put=async(key,...args)=>{if(fail&&key.endsWith('/pages/'+pid+'.json')){fail=false;throw Error('Injected storage interruption');}return put(key,...args);};
+  await send(f,'student',route,body,500);await send(f,'student',route,{...body,pages:body.pages.slice(0,1)},409);
+  await send(f,'student',route,body);const row=(await detail(f,id)).recipients.find(r=>r.learnerId===f.learnerId);assert.equal(row.attempts[0].pages.length,2);
+  const copied=await f.assignment('parent',`${route}/submissions/${f.learnerId}/${body.requestId}/pages/${pid}/assets/${asset}`);assert.equal(await copied.text(),'%PDF-fixture');
+ }finally{f.db.close();}
+});
 test('draft privacy, explicit activation, teacher membership, role and account isolation',async()=>{
  const f=await fixture(),id=await draft(f);assert.equal((await send(f,'student','/classes/'+f.classId)).assignments.length,0);await detail(f,id,'teacher');await send(f,'parent',`/classes/${f.classId}/${id}`,undefined,404);await send(f,'otherTeacher','/classes/'+f.classId,undefined,404);
  await send(f,'student',`/classes/${f.classId}/${id}`,{action:'activate',revision:1,learners:[f.learnerId]},404);await activate(f,id);

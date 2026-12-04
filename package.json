@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "scripts": {
     "build": "esbuild src/notebook-editor.js --bundle --minify --format=iife --target=es2020 --outfile=dist/notebook-editor.js --legal-comments=linked && node scripts/notebook-licenses.mjs && node scripts/build-invitations.mjs && node scripts/build-worksheets.mjs && node scripts/build-notebooks.mjs && node scripts/build-email-previews.mjs && node scripts/build-assignments.mjs",
-    "test": "node --test tests/*.test.cjs",
+    "test": "node --test tests/*.test.*js",
     "test:browser": "node scripts/test-browser.mjs",
     "check:deployment": "node scripts/check-deployment.mjs",
     "deploy": "npm run check:deployment && npm run build && wrangler deploy",

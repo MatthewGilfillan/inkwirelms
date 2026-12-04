@@ -2,8 +2,8 @@ import {LIVE_TEACHING} from './product.mjs';
 import {applyClassPalette} from './class-palettes.mjs';
 import {timelineState,focusedTimeline} from './timeline-model.mjs?v=20261123-zoom-join';
 import {lessonSessionControls} from './lesson-session.js';
-import {teacherLessonHTML,boardEvidenceHTML,openEvidencePreview} from './timeline-view.js?v=20261123-feedback-dialogs';
-import {mountZoomMeeting,openWeeklyZoom} from './zoom-meetings.js?v=20261123-feedback-dialogs';
+import {teacherLessonHTML,renderTimelineSummary,boardEvidenceHTML,openEvidencePreview} from './timeline-view.js?v=20261204-lesson-layout';
+import {mountZoomMeeting,openWeeklyZoom} from './zoom-meetings.js?v=20261204-lesson-layout';
 import {renderPublishedGrades} from './gradebook.js?v=20261110-gradebook';
 import {createAssignments} from './assignments-workspace.js?v=20261124-assignment-index';
 import {createLessonQuiz} from './lesson-quiz.js?v=20261123-question-types';
@@ -11,8 +11,7 @@ import {quizScoreHTML,teacherStudentHTML} from './quiz-results.js?v=20261123-edi
 import {editLessonRatings} from './lesson-rating-editor.js?v=20261123-edit-ratings';
 import {api,escape} from './workspace-shared.js';
 import {renderLessonReport} from './lesson-feedback-view.js?v=20261103-skin';
-import {renderSummary} from './summary-format.mjs';
-import {createLessonFeedback} from './lesson-feedback.js?v=20261123-feedback-dialogs';
+import {createLessonFeedback} from './lesson-feedback.js?v=20261204-lesson-layout';
 import {learningWorkspace} from './learning-workspace.js?v=20261108-segments';
 
 export function createMemberCourse({teacher=false,parent=false,root=null,onEditLesson,onOpenAssignment}={}) {
@@ -32,9 +31,13 @@ export function createMemberCourse({teacher=false,parent=false,root=null,onEditL
     dialog.querySelectorAll('.timeline-lesson').forEach((article,index)=>{
       const lesson=data.course.lessons[index],state=timelineState(lesson,now);
       article.dataset.lessonId=lesson.id;article.dataset.timelineTone=state.tone;
-      article.querySelector('[data-lesson-status]').textContent=state.label;
+      let label=state.label;
+      if(data.course.lessons.length>1){
+        if(index===focus.previousIndex && state.tone==='past')label=lesson.session?.phase==='ended'?'Last taught lesson':'Most recent lesson';
+        if(index===focus.nextIndex && state.tone==='upcoming')label='Next lesson';
+      }
+      article.querySelector('[data-lesson-status]').textContent=label;
       article.querySelector('[data-lesson-readiness]').textContent=state.detail;
-      article.querySelector('[data-lesson-focus-label]').textContent=index===focus.previousIndex?(lesson.session?.phase==='ended'?'Last taught lesson':'Most recent past lesson'):state.tone==='live'?'':index===focus.nextIndex?'Next upcoming lesson':'';
     });
   }
   function scrollingParent(element){
@@ -81,8 +84,9 @@ export function createMemberCourse({teacher=false,parent=false,root=null,onEditL
       button.title=lesson.status==='cancelled'?'Cancelled lessons do not accept feedback.'
         :start==null?'Set a date and time in Edit course overview.'
         :button.disabled?'Available from the start of class.':'Open lesson feedback';
-      recap.disabled=lesson.session?lesson.session.phase!=='ended':lesson.endsAt==null || lesson.endsAt>now;
-      recap.title=recap.disabled?'Transcript and summary tools open after class.':'Open transcript and summary';
+      const hasMaterials=lesson.report?.summary || lesson.zoom?.recordingURL || lesson.zoom?.recapSummary || lesson.zoom?.state==='ended';
+      recap.disabled=!hasMaterials && (lesson.session?lesson.session.phase!=='ended':lesson.endsAt==null || lesson.endsAt>now);
+      recap.title=recap.disabled?'Recording, transcript and summary tools open after class.':'Open lesson materials';
       for(const boundary of [start,lesson.endsAt])if(Number.isFinite(boundary)&&boundary>now)next=Math.min(next,boundary-now);
     }
     if(Number.isFinite(next))timer=setTimeout(updateButtons,Math.min(next+10,2147483647));
@@ -117,15 +121,15 @@ export function createMemberCourse({teacher=false,parent=false,root=null,onEditL
           lessonSessionControls({root:content.querySelector('.timeline-actions-main'),classId,lesson,onChanged:load,onError:status});
         }
       }
-      if(data.zoomEnabled)for(const lesson of course.lessons){const area=$(`[data-lesson-quiz-summary="${lesson.id}"]`),host=document.createElement('section');if(data.teacher)area.closest('.timeline-content').querySelector('[data-timeline-meeting]').append(host);else area.closest('.learning-lesson').querySelector('.learning-live .learning-activity-content').append(host);const refresh=mountZoomMeeting({root:host,classId,lesson,teacher:data.teacher,compact:data.teacher,onChanged:load,onError:status});if(data.teacher)refreshZoomActions.push(refresh);}
+      if(data.zoomEnabled)for(const lesson of course.lessons){const area=$(`[data-lesson-quiz-summary="${lesson.id}"]`),host=document.createElement('section');if(data.teacher)area.closest('.timeline-content').querySelector('[data-timeline-meeting]').append(host);else area.closest('.learning-lesson').querySelector('.learning-live .learning-activity-content').append(host);const refresh=mountZoomMeeting({root:host,classId,lesson,teacher:data.teacher,compact:data.teacher,inTimelineTools:data.teacher,onChanged:load,onError:status});if(data.teacher)refreshZoomActions.push(refresh);}
       const rosterIds=new Set(data.rosterIds);
       for(const lesson of course.lessons){
         const reportRoot=$(`[data-timeline-lesson="${lesson.id}"]`);
         if(data.teacher){
           const students=new Set([...(lesson.quiz?.results||[]),...(lesson.report?.assessments||[])].map(s=>s.learnerId));
-          reportRoot.innerHTML=`${lesson.report?.summary?'<details class="timeline-details"><summary>Class Summary</summary><div data-teacher-recap></div></details>':''}
-            <details class="timeline-details timeline-assessments"><summary>Student assessments${students.size?` <span class="timeline-count">${students.size}</span>`:''}</summary><div>${teacherStudentHTML(lesson,rosterIds)}</div></details>`;
-          if(lesson.report?.summary)renderSummary(reportRoot.querySelector('[data-teacher-recap]'),lesson.report.summary);
+          reportRoot.innerHTML=`<details class="timeline-details timeline-assessments"><summary>Student assessments${students.size?` <span class="timeline-count">${students.size}</span>`:''}</summary><div>${teacherStudentHTML(lesson,rosterIds)}</div></details>`;
+          const summarySection=reportRoot.closest('.timeline-content').querySelector('.timeline-class-summary');
+          if(summarySection)renderTimelineSummary(summarySection,lesson.report?.summary?.trim() || lesson.zoom.recapSummary.trim());
         }else if(lesson.report)renderLessonReport(reportRoot,lesson.report,lesson.homework,lesson.report.assessment,{parent:parent||data.demo,includeHomework:false});
       }
       for(const lesson of course.lessons){
@@ -185,7 +189,12 @@ export function createMemberCourse({teacher=false,parent=false,root=null,onEditL
   dialog.addEventListener('keydown',event=>{const settings=$('.timeline-header-settings');if(event.key==='Escape'&&settings.open){event.preventDefault();event.stopPropagation();settings.open=false;settings.querySelector('summary').focus({preventScroll:true});}});
   dialog.addEventListener('click',event=>{
     const button=event.target.closest('[data-timeline-feedback],[data-timeline-recap]');
-    if(button && !button.disabled)feedback.open(classId,button.dataset.timelineFeedback||button.dataset.timelineRecap,button,{mode:button.hasAttribute('data-timeline-recap')?'transcript':'assessment'});
+    if(button && !button.disabled){
+      const id=button.dataset.timelineFeedback || button.dataset.timelineRecap;
+      const lesson=data.course.lessons.find(item=>item.id===id);
+      const heading=button.closest('.timeline-content')?.querySelector('.timeline-title h3')?.textContent;
+      feedback.open(classId,id,button,{mode:button.hasAttribute('data-timeline-recap')?'transcript':'assessment',zoomEnabled:data.zoomEnabled,zoom:lesson?.zoom,lessonTitle:heading||lesson?.title});
+    }
   });
   dialog.addEventListener('click',event=>{
     const button=event.target.closest('[data-edit-lesson-ratings]');

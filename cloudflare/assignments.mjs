@@ -16,6 +16,16 @@ const indexKey=id=>'assignments/'+id+'/index.json';
 const attemptKey=(cid,aid,lid,attempt)=>`assignments/${cid}/${aid}/${lid}/${attempt}`;
 async function read(env,key){const object=await env.WORKSHEETS.get(key);return object?{value:JSON.parse(new TextDecoder().decode(await object.arrayBuffer())),etag:object.etag}:null;}
 async function store(env,key,value,etag){const result=await env.WORKSHEETS.put(key,JSON.stringify(value),{onlyIf:etag?{etagMatches:etag}:{etagDoesNotMatch:'*'},httpMetadata:{contentType:'application/json'}});if(result===null)throw issue('This work changed in another window. Refresh and try again.',409,'CONFLICT');return result;}
+// Snapshot writes precede the index CAS. An interrupted operation must be able
+// to reuse its immutable objects without overwriting a different request.
+async function immutableSnapshot(env,key,value,same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)){
+ const result=await env.WORKSHEETS.put(key,JSON.stringify(value),{onlyIf:{etagDoesNotMatch:'*'},httpMetadata:{contentType:'application/json'}});
+ if(result===null){const existing=await read(env,key);if(!existing||!same(existing.value,value))throw issue('This submission changed. Refresh and submit again with a new request.',409,'CONFLICT');}
+}
+async function immutableAsset(env,key,bytes,mime){
+ const result=await env.WORKSHEETS.put(key,bytes,{onlyIf:{etagDoesNotMatch:'*'},httpMetadata:{contentType:mime}});
+ if(result===null){const object=await env.WORKSHEETS.get(key),saved=object?new Uint8Array(await object.arrayBuffer()):null,current=new Uint8Array(bytes);if(!saved||saved.length!==current.length||!saved.every((v,i)=>v===current[i]))throw issue('A submitted file changed. Refresh and submit again.',409,'CONFLICT');}
+}
 async function classIndex(env,cid){return await read(env,indexKey(cid))||{value:{assignments:[]},etag:null};}
 async function assignmentLessons(env,cid,course){
  const now=Date.now(),past=[];
@@ -55,6 +65,7 @@ async function uuidFor(value){const bytes=await crypto.subtle.digest('SHA-256',n
 function assets(document){const found=new Map();function walk(n){if(n.type==='pdfPrintout'||n.type==='notebookFile')found.set(n.attrs.assetId,{id:n.attrs.assetId,pdf:n.type==='pdfPrintout',mime:n.type==='pdfPrintout'?'application/pdf':n.attrs.mime});for(const child of n.content||[])walk(child);}walk(document);return [...found.values()];}
 async function snapshot(env,user,cid,lid,aid,attempt,selected){
  if(!Array.isArray(selected)||!selected.length||selected.length>10||new Set(selected.map(p=>p.id)).size!==selected.length)throw issue('Choose one to ten notebook pages.');
+ await immutableSnapshot(env,attemptKey(cid,aid,lid,attempt)+'/selection.json',selected.map(p=>({id:p.id,version:p.version})));
  const ctx=await notebookContext(env,user,cid,lid),pages=[],legacyStates=new Map();
  for(const choice of selected){
   const page=ctx.pageUnlocked(choice.id);if(!Number.isInteger(choice.version)||choice.version!==page.version)throw issue('A notebook page changed. Refresh the page list before submitting.',409,'CONFLICT');
@@ -65,9 +76,9 @@ async function snapshot(env,user,cid,lid,aid,attempt,selected){
   for(const asset of files){
    const source=original.legacyPdf&&asset.id===original.legacyPdf.assetId?original.legacyPdf.key:`${asset.pdf?'notebook-pdfs':'notebook-files'}/${cid}/${lid}/${page.id}/${asset.id}${asset.pdf?'.pdf':''}`;
    const object=await env.WORKSHEETS.get(source);if(!object)throw issue('A file on '+page.title+' is unavailable. Your work has not been submitted.',409);
-   await env.WORKSHEETS.put(base+'/assets/'+asset.id,await object.arrayBuffer(),{onlyIf:{etagDoesNotMatch:'*'},httpMetadata:{contentType:asset.mime}});
+   await immutableAsset(env,base+'/assets/'+asset.id,await object.arrayBuffer(),asset.mime);
   }
-  const state=encodeState(seedState(document));await store(env,base+'.json',{id:page.id,title:page.title,original:state,state,version:1,assets:files},null);
+  const state=encodeState(seedState(document));await immutableSnapshot(env,base+'.json',{id:page.id,title:page.title,sourceVersion:choice.version,original:state,state,version:1,assets:files},(a,b)=>a.id===b.id&&a.title===b.title&&(a.sourceVersion===undefined||a.sourceVersion===b.sourceVersion)&&JSON.stringify(a.assets)===JSON.stringify(b.assets)&&JSON.stringify(mergeState(null,a.original).document)===JSON.stringify(mergeState(null,b.original).document));
   pages.push({id:page.id,title:page.title,sourceVersion:choice.version,sectionId:page.sectionId});
  }
  // Submission is published only after all selected pages have stable source versions.
@@ -186,7 +197,8 @@ export async function handleAssignments(request,env,user,{readJSON}){
    if(!submission||submission.id!==input.attempt||row.reviewVersion!==input.reviewVersion||!['submitted','reviewed'].includes(row.status))throw issue('This submission changed. Refresh before publishing feedback.',409);
    const feedback=text(input.feedback||'',8000);if(feedback===null||input.status==='revision'&&!feedback)throw issue('Explain what the student should revise.');
    const base=attemptKey(cid,aid,row.learnerId,submission.id);
-   for(const page of submission.pages){const record=await read(env,base+'/pages/'+page.id+'.json');if(!record||input.pageVersions?.[page.id]!==record.value.version)throw issue('Wait for every page to save, then review again.',409,'CONFLICT');await store(env,base+'/published/'+input.requestId+'/'+page.id+'.json',{state:record.value.state},null);}
+   await immutableSnapshot(env,base+'/published/'+input.requestId+'/review.json',{status:input.status,feedback,reviewVersion:input.reviewVersion,pageVersions:submission.pages.map(p=>({id:p.id,version:input.pageVersions?.[p.id]??null}))});
+   for(const page of submission.pages){const record=await read(env,base+'/pages/'+page.id+'.json');if(!record||input.pageVersions?.[page.id]!==record.value.version)throw issue('Wait for every page to save, then review again.',409,'CONFLICT');await immutableSnapshot(env,base+'/published/'+input.requestId+'/'+page.id+'.json',{state:record.value.state});}
    submission.events.push({id:input.requestId,status:input.status,feedback,at:Date.now(),teacherId:user.id});row.status=input.status;row.reviewVersion++;
   }else throw issue('Choose a valid assignment action.');
   const finalScope=await access(env,user,cid);if(!scope.teacher)recipient(a,finalScope,scope.own[0]?.id);if(input.action==='review')recipient(a,finalScope,input.learnerId);a.operations=[...(a.operations||[]),input.requestId].slice(-100);await store(env,indexKey(cid),index,stored.etag);

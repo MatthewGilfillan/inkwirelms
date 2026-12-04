@@ -1,30 +1,38 @@
 import {escape} from './workspace-shared.js';
 import {courseIcon} from './course-overview.js?v=20261123-class-settings';
 import {lessonTopic,timelineLessonDateTime} from './lesson-labels.mjs';
+import {renderSummary} from './summary-format.mjs';
+import {displayTimeZoneLabel} from './display-time-zone.mjs';
 
 export function teacherLessonHTML(lesson,course,{classId,editable=false}={}){
   const standardsURL='/teacher?'+new URLSearchParams({view:'assessment',assessment:'gradebook',class:classId,activitySource:'lesson:'+lesson.id});
   const subject=[...new Set([lessonTopic(lesson.title),lessonTopic(lesson.section)].filter(Boolean))].join(' · ');
+  const schedule=timelineLessonDateTime(course,lesson).replace(' - ',' · ').replace(/(\d\d:\d\d)-(?=\d\d:\d\d)/,'$1–');
+  const offset=course.timeZone && Number.isFinite(lesson.startsAt)?displayTimeZoneLabel(course.timeZone,lesson.startsAt).split(' · ')[0]:'';
+  const summary=lesson.report?.summary?.trim() || lesson.zoom?.recapSummary?.trim();
   return `<article class="timeline-lesson ${lesson.status==='cancelled'?'is-cancelled':''}">
     <span class="timeline-number" aria-hidden="true">${lesson.number}</span>
     <div class="timeline-content timeline-compact">
-      <header class="timeline-heading">
+      <header class="timeline-heading timeline-lesson-heading">
         <div class="timeline-title">
-          <h3 title="${escape('Time zone: '+(course.timeZone||'Class time zone'))}">${escape(timelineLessonDateTime(course,lesson))}</h3>
-          ${subject?`<p class="timeline-topic">${escape(subject)}</p>`:''}
-          <span class="timeline-focus-label" data-lesson-focus-label></span>
+          <h3>${escape(subject || 'Lesson '+lesson.number)}</h3>
+          <p class="timeline-when" title="${escape('Time zone: '+(course.timeZone||'Class time zone'))}">${escape(schedule)}${offset?` <span class="timeline-time-zone">(${escape(offset)})</span>`:''}</p>
+          <div class="timeline-state"><span class="class-badge" data-lesson-status></span><small data-lesson-readiness></small></div>
         </div>
-        <div class="timeline-state"><span class="class-badge" data-lesson-status></span><small data-lesson-readiness></small></div>
+        ${editable?`<button type="button" class="timeline-tool timeline-edit" data-timeline-edit="${lesson.number-1}" aria-label="Reschedule / cancel" title="Reschedule / cancel">${courseIcon('calendar')}<span>Reschedule / cancel</span></button>`:''}
       </header>
       ${lesson.rescheduledFrom?`<p class="planner-hint">Rescheduled from ${escape(timelineLessonDateTime(course,lesson.rescheduledFrom))}</p>`:''}
       <section class="timeline-goals"><h4>Learning goals${lesson.goalFromTranscript?'<small class="timeline-goal-source">From transcript</small>':''}</h4><p>${escape(lesson.goal||'Add learning goals in the course overview.')}</p>${editable?`<button type="button" class="timeline-goal-edit" data-timeline-goal="${escape(lesson.id)}" aria-label="Edit learning goals" title="Edit learning goals">${courseIcon('pencil')}</button>`:''}</section>
-      <div class="timeline-actions"><div class="timeline-actions-main">
-        <button type="button" class="teacher-button secondary" data-timeline-feedback="${escape(lesson.id)}" disabled>Lesson feedback</button>
-        <a class="teacher-button secondary timeline-quiz-action" href="${escape(standardsURL)}">Assess activity / standards</a>
-        <button type="button" class="teacher-button secondary" data-timeline-recap="${escape(lesson.id)}" disabled>Transcript &amp; summary</button>
-        ${editable?`<button type="button" class="teacher-button secondary timeline-edit" data-timeline-edit="${lesson.number-1}">Reschedule / cancel</button>`:''}
-      </div></div>
-      <div data-timeline-meeting></div>
+      ${summary?`<section class="timeline-class-summary" aria-label="Class summary"><h4>Class summary</h4><div data-summary-lead></div></section>`:''}
+      <div class="timeline-tools" role="group" aria-label="Lesson tools">
+        <div data-timeline-meeting></div>
+        <div class="timeline-assessment-tools">
+          <button type="button" class="timeline-tool" data-timeline-feedback="${escape(lesson.id)}" disabled>${courseIcon('pencil')}Lesson feedback</button>
+          <a class="timeline-tool" href="${escape(standardsURL)}">${courseIcon('checklist')}Assess standards</a>
+        </div>
+        <button type="button" class="timeline-tool timeline-materials" data-timeline-recap="${escape(lesson.id)}" disabled>${courseIcon('folder')}Recording, transcript &amp; summary</button>
+        <div class="timeline-actions-main"></div>
+      </div>
       <div class="timeline-activity-grid">
         <section class="timeline-quiz" data-lesson-quiz-summary="${escape(lesson.id)}"></section>
         <section class="timeline-reading"><h4>Reading &amp; homework</h4>
@@ -37,6 +45,28 @@ export function teacherLessonHTML(lesson,course,{classId,editable=false}={}){
       <div class="timeline-review-details" data-timeline-lesson="${escape(lesson.id)}"></div>
     </div>
   </article>`;
+}
+
+export function renderTimelineSummary(section, text) {
+  const lead=section.querySelector('[data-summary-lead]');
+  renderSummary(lead,text);
+  const first=lead.querySelector('p');
+  if (!first || lead.textContent.length <= 360) return;
+  const more=document.createElement('details');
+  more.className='timeline-summary-more';
+  more.innerHTML='<summary><span>Read full summary</span><span>Show less</span></summary><div></div>';
+  const rest=more.lastElementChild;
+  let preview=first;
+  if(first.textContent.length>360){
+    preview=document.createElement('p');
+    preview.className='timeline-summary-excerpt';
+    const opening=Array.from(first.textContent).slice(0,320).join('');
+    preview.textContent=opening.replace(/\s+\S*$/u,'').trimEnd()+'…';
+    first.before(preview);
+  }
+  while(preview.nextElementSibling)rest.append(preview.nextElementSibling);
+  if(!rest.childElementCount)return;
+  section.append(more);
 }
 
 export function boardEvidenceHTML(classId,lesson,boards){

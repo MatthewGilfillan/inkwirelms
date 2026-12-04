@@ -11,6 +11,7 @@ import {handleZoomConnection} from './zoom-connection.mjs';
 import {handleZoomMeetings} from './zoom-meetings.mjs';
 import {handleWeeklyZoom} from './zoom-weekly.mjs';
 import {handleZoomWebhook,processZoomRecaps} from './zoom-events.mjs';
+import {checkScheduledZoomLessons} from './zoom-scheduled-followup.mjs';
 import {handleGradebook} from './gradebook.mjs';
 import {handleReporting} from './reporting.mjs';
 import {handleClassBoards} from './class-boards.mjs';
@@ -99,7 +100,7 @@ async function authResult(response, action) {
 }
 
 export default {
-  async scheduled(controller,env,ctx){ctx.waitUntil(processZoomRecaps(env));ctx.waitUntil(purgeGoogleFormsImports(env));},
+  async scheduled(controller,env,ctx){ctx.waitUntil(checkScheduledZoomLessons(env).finally(()=>processZoomRecaps(env)));ctx.waitUntil(purgeGoogleFormsImports(env));},
   async fetch(request, env) {
     const url = new URL(request.url);
     // Classroom entry points belong to the Live product. This guard also

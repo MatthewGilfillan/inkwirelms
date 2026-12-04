@@ -32,10 +32,18 @@ export async function zoomAccessToken(env,userId){
  try{const next=await zoomTokenExchange(env,{grant_type:'refresh_token',refresh_token:token.refreshToken}),credentials=await encryptZoomTokens(env,userId,next);const saved=await env.DB.prepare('UPDATE zoom_connections SET credentials=?,revision=revision+1,refresh_until=0 WHERE user_id=? AND revision=? RETURNING revision').bind(credentials,userId,row.revision).first();if(!saved)zoomError('The Zoom connection changed. Reconnect before continuing.',409);return next.accessToken;}
  catch(error){await env.DB.prepare('UPDATE zoom_connections SET refresh_until=0,reconnect_required=? WHERE user_id=? AND revision=?').bind(error.reconnectZoom?1:0,userId,row.revision).run();throw error;}
 }
-export async function zoomAPI(env,userId,path,{method='GET',body}={}){
+export async function boundedText(response,max){
+ const reader=response.body?.getReader();if(!reader)throw Error('Missing response body.');
+ const parts=[];let size=0;
+ while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>max){await reader.cancel();throw Error('Response too large.');}parts.push(value);}
+ const bytes=new Uint8Array(size);let at=0;for(const part of parts){bytes.set(part,at);at+=part.length;}
+ return new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+}
+export async function zoomAPI(env,userId,path,{method='GET',body,maxResponseBytes}={}){
  const token=await zoomAccessToken(env,userId),response=await fetch('https://api.zoom.us/v2'+path,{method,redirect:'manual',signal:AbortSignal.timeout(20000),headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});
  if(!response.ok){await response.body?.cancel();throw Object.assign(Error(response.status===401?'Your Zoom authorization expired. Reconnect Zoom.':response.status===429?'Zoom is busy. Wait a moment and try again.':'Zoom could not complete this request. Check the meeting and account permissions.'),{status:response.status===429?429:502,zoomStatus:response.status});}
- return response.status===204?null:response.json();
+ if(response.status===204)return null;
+ return maxResponseBytes?JSON.parse(await boundedText(response,maxResponseBytes)):response.json();
 }
 export async function handleZoomConnection(request,env,user,{readJSON}){try{
  if(!hasAccountAccess(user))zoomError('Please sign in.',401);if(user.requestedRole!=='teacher')zoomError('Teacher access required.',403);
@@ -65,8 +73,11 @@ export async function recoverZoomRecaps(env,userId,classId=null,lessonId=null){
  await env.DB.prepare(`INSERT INTO zoom_recap_jobs(class_id,lesson_id,meeting_uuid,available_at)
   SELECT class_id,lesson_id,meeting_uuid,? FROM zoom_lessons
   WHERE connection_user_id=? AND auto_recap=1 AND meeting_state='ended' AND meeting_uuid<>''
-  AND recap_status<>'ready' AND (? IS NULL OR class_id=?) AND (? IS NULL OR lesson_id=?)
+  AND (recap_status<>'ready' OR (auto_quiz=1 AND quiz_status='waiting') OR
+    (? IS NOT NULL AND NOT EXISTS(SELECT 1 FROM class_files f WHERE f.class_id=zoom_lessons.class_id AND f.transcript_lesson_id=zoom_lessons.lesson_id AND f.ready=1)))
+  AND (? IS NULL OR class_id=?) AND (? IS NULL OR lesson_id=?)
   ON CONFLICT(class_id,lesson_id,meeting_uuid) DO UPDATE SET status='pending',attempts=0,
-  available_at=excluded.available_at,lease_until=0 WHERE zoom_recap_jobs.status IN ('failed','done')`)
-  .bind(Date.now(),userId,classId,classId,lessonId,lessonId).run();
+  available_at=excluded.available_at,lease_until=0
+  WHERE zoom_recap_jobs.lease_until<=excluded.available_at`)
+  .bind(Date.now(),userId,lessonId,classId,classId,lessonId,lessonId).run();
 }
