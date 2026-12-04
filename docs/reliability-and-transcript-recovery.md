@@ -8,6 +8,7 @@
 - Authorized file mutations reconcile old, expired upload reservations. Missing uploads release quota; uploaded bytes become private teacher files. Active/recent uploads are preserved, and cleanup failures retain provider pointers for retry.
 - Reconnecting Zoom releases an eligible backed-off recap immediately. Disconnected hosts do not consume recap retries. This deliberately ports the existing Live reconnect fix.
 - Both automatic checks and the teacher’s **Get lesson transcript** action save one transcript per lesson in that class’s **Class files → Class transcripts**. The lesson and folder open the same file. Teachers of that class can read it.
+- When the cloud recording and retained meeting transcript are unavailable, the LMS also checks the host’s Zoom My Notes for the exact occurrence. It archives the timestamped speech and speaker labels from a single matching note. Personal notes and generated note text stay in Zoom. If Zoom returns several notes, the teacher can choose the correct transcript for manual upload.
 - The scheduled Worker checks opted-in lessons after a verified Zoom end event. A timetable check also looks for missing end events from the past 14 days, starting five minutes after the planned end. Automatic discovery requires a host connection and a link in place by the scheduled end time. It verifies a unique historical occurrence and refuses ambiguous matches. Teachers can request older retained materials from the lesson.
 - The transcript and Zoom recap are checked independently. A partial success is saved immediately. The next attempt checks the missing item. The existing recap job backs off between attempts and stops after 12 unsuccessful attempts. Historical occurrence discovery has its own persisted retry schedule. A teacher can choose **Check Zoom again** from **Recording & transcripts**, including when the transcript was already filed.
 - A successful manual recap check publishes the recap on the class timeline. The dialog discloses this before the check. A one-time teacher check also works for a managed meeting whose automatic recaps are switched off.
@@ -33,6 +34,7 @@ The source base is LMS main `7cfc1585e95fa44b3ae85e8e12b8a5f0a6544603`. Preserve
 6. Importing Zoom's own summary requires `meeting:read:summary`. The existing pilot documentation says this permission was previously not requested. If absent, transcript saving can still succeed and the normal LMS recap stays queued. The AIC transcript-completed event also requires its corresponding summary event subscription/permission. `meeting.ended` remains the delayed-check fallback.
 7. Confirm the two affected lessons' dates, start times and course timezone against Zoom's actual session times. Recovery intentionally refuses unclear matches or attempts to replace a different linked occurrence.
 8. Test recovery on an affected lesson, then verify the teacher-only archive, shared recap and family access separately. Ready teacher corrections and existing quizzes must remain intact.
+9. For My Notes recovery, add the user-level scopes `my_notes:read:note` and `my_notes:read:content` to the Ink Wire Zoom app and reauthorize its host connection. Cloud-recording and retained-transcript imports work with their existing grants.
 
 ## Interpreting a missing recap
 
@@ -49,3 +51,4 @@ The exact cause of the user's last two missing recaps was not established from p
 
 - Zoom Meetings API: https://developers.zoom.us/docs/api/meetings/ — past meeting instances, past meeting details, transcript and meeting-summary endpoints.
 - Zoom webhook events: https://developers.zoom.us/docs/api/meetings/events/ — meeting-ended, recording-transcript-completed and AIC-transcript-completed payloads.
+- [Zoom My Notes API](https://developers.zoom.us/docs/api/my-notes/)

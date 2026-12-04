@@ -3,7 +3,7 @@ import {fetchZoomSummary, fetchZoomTranscript} from './zoom-transcripts.mjs';
 import {zoomError} from './zoom-connection.mjs';
 
 export function transcriptMessage(error) {
-  if (error?.archivePending) return error.message;
+  if (error?.archivePending || error?.myNotesMessage) return error.message;
   if (error?.zoomStatus === 403) return 'Zoom denied access to this transcript. Check the host’s transcript permissions in Zoom.';
   if (error?.zoomStatus === 404 || error?.transcriptPending) return 'Zoom has no downloadable transcript for this session yet. Check transcript retention in Zoom.';
   return 'Zoom has not supplied an accessible transcript for this session. Check the host connection and try again.';

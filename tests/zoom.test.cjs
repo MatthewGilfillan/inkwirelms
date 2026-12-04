@@ -371,12 +371,116 @@ function zoomArtifacts(available, calls, uuid = 'exact-instance') {
    ? Response.json({meeting_id:uuid,host_id:'zoom-host',account_id:'zoom-account',can_download:true,download_url:'https://zoom.us/rec/download/'+uuid})
    : new Response(null,{status:404});
   if (path === '/rec/download/'+uuid) return new Response(text);
+  if (path === '/v2/my_notes/notes') return Response.json({notes:[]});
   if (path === '/v2/meetings/'+uuid+'/meeting_summary') return available.recap
    ? Response.json({meeting_uuid:uuid,meeting_id:'12345678901',meeting_host_id:'zoom-host',summary_content:'We practised using evidence.'})
    : new Response(null,{status:404});
   throw Error('Unexpected Zoom fixture request '+path);
  };
 }
+
+test('manual and scheduled checks file the exact My Notes speech when the cloud recording has no transcript', async () => {
+ for (const automatic of [false, true]) {
+  const f = await fixture(), original = global.fetch;
+  try {
+   await f.create(automatic);
+   await f.webhook('meeting.ended');
+   const calls = [], artifacts = zoomArtifacts({recap:true}, calls);
+   let noteReads = 0;
+   global.fetch = async (url, options) => {
+    const target = new URL(url);
+    if (target.pathname === '/v2/my_notes/notes') {
+     assert.equal(target.searchParams.get('meeting_id'), 'exact-instance');
+     return Response.json({notes:[{note_id:'synthetic-note'}]});
+    }
+    if (target.pathname === '/v2/my_notes/notes/synthetic-note/content') {
+     assert.equal(target.searchParams.get('include'), 'transcript');
+     noteReads++;
+     return Response.json({note_id:'synthetic-note', manual_note_content:'Private teacher notes.', generated_note_content:'Generated notes.',
+      transcript:{speakers:[{speaker_id:'a',display_name:'Teacher'}], items:[
+       {speaker_id:'a',start_time:'00:01:02.000',end_time:'00:01:05.000',text:'Read the opening paragraph.'},
+       {speaker_id:'b',start_time:'00:01:06.250',end_time:'00:01:08.500',text:'The narrator returns home.'}
+      ]}});
+    }
+    return artifacts(url, options);
+   };
+   const check = async () => f.meeting('teacher',{action:'save-transcript',importSummary:true,revision:(await f.meeting()).meeting.revision});
+   if (automatic) {
+    f.db.prepare('UPDATE zoom_recap_jobs SET available_at=0').run();
+    await f.events.processZoomRecaps(f.env);
+   } else await check();
+   const {handleClassFiles} = await import('../cloudflare/class-files.mjs');
+   const list = await handleClassFiles(f.req('/api/class-files/classes/'+f.classId),f.env,f.users.teacher,helpers);
+   const {files} = await list.json();
+   assert.equal(files.length,1);
+   assert.ok(files[0].transcript);
+   const saved = await handleClassFiles(f.req(files[0].downloadURL),f.env,f.users.teacher,helpers);
+   assert.equal(await saved.text(),'00:01:02.000 --> 00:01:05.000\nTeacher: Read the opening paragraph.\n\n00:01:06.250 --> 00:01:08.500\nThe narrator returns home.');
+   assert.equal(f.db.prepare('SELECT transcript_source FROM zoom_lessons').get().transcript_source,'my_notes');
+   await check();
+   assert.equal(noteReads,1);
+  } finally {global.fetch=original;f.db.close();}
+ }
+});
+
+test('My Notes requires an exact occurrence and note, preserves access errors, and never files generated prose as speech', async () => {
+ const f=await fixture(), original=global.fetch;
+ try {
+  await f.credentials();
+  const {fetchMyNotesTranscript}=await import('../cloudflare/zoom-my-notes.mjs');
+  const meeting={connection_user_id:'teacher',meeting_id:'12345678901',meeting_uuid:'A+/B=='};
+  for (const mode of ['no-notes','ambiguous','different-note','no-speech','scope','limited','incomplete','oversized']) {
+   const calls=[];
+   global.fetch=async raw=>{
+    const url=new URL(raw);calls.push(url.pathname);
+    if(url.pathname==='/v2/my_notes/notes'){
+     assert.equal(url.searchParams.get('meeting_id'),meeting.meeting_uuid);
+     if(mode==='scope'||mode==='limited')return new Response(null,{status:mode==='scope'?403:429});
+     return Response.json({notes:mode==='no-notes'?[]:mode==='ambiguous'?[{note_id:'one'},{note_id:'two'}]:[{note_id:'one'}]});
+    }
+    assert.equal(url.pathname,'/v2/my_notes/notes/one/content');
+    if(mode==='different-note')return Response.json({note_id:'two'});
+    if(mode==='no-speech')return Response.json({note_id:'one',generated_note_content:'Recap only.'});
+    return Response.json({note_id:'one',transcript:{items:[{speaker_id:'a',start_time:'00:00:01.000',
+     end_time:mode==='incomplete'?'invalid':'00:00:20.000',text:mode==='oversized'?'é'.repeat(265000):'Spoken example.'}]}});
+   };
+   const fetchNote=()=>fetchMyNotesTranscript(f.env,meeting);
+   if(['no-notes','no-speech'].includes(mode))assert.equal(await fetchNote(),null);
+   else if(mode==='scope')await assert.rejects(fetchNote,error=>error.zoomStatus===403&&error.myNotesMessage);
+   else if(mode==='limited')await assert.rejects(fetchNote,error=>error.zoomStatus===429);
+   else await assert.rejects(fetchNote,mode==='ambiguous'?/multiple/:mode==='different-note'?/identity mismatch/:mode==='oversized'?/512 KiB/:/Incomplete/);
+   if(['ambiguous','scope','limited','no-notes'].includes(mode))assert.equal(calls.length,1);
+  }
+  global.fetch=()=>{throw Error('A recurring number cannot select a note.');};
+  assert.equal(await fetchMyNotesTranscript(f.env,{...meeting,meeting_uuid:meeting.meeting_id}),null);
+ } finally {global.fetch=original;f.db.close();}
+});
+
+test('My Notes accepts both encodings of the same Zoom occurrence and never substitutes a recurring meeting number', async () => {
+ const f=await fixture(), original=global.fetch;
+ try {
+  await f.credentials();
+  const {fetchMyNotesTranscript,sameZoomOccurrence}=await import('../cloudflare/zoom-my-notes.mjs');
+  const hex='00112233-4455-6677-8899-aabbccddeeff', base64=Buffer.from(hex.replaceAll('-',''),'hex').toString('base64');
+  assert.ok(sameZoomOccurrence(hex.toUpperCase(),base64));
+  assert.ok(sameZoomOccurrence(hex,hex.toUpperCase()));
+  assert.ok(sameZoomOccurrence(base64,hex));
+  assert.equal(sameZoomOccurrence(base64,hex.replace('ff','00')),false);
+  const lookedUp=[];
+  global.fetch=async raw=>{
+   const url=new URL(raw);
+   if(url.pathname==='/v2/my_notes/notes'){
+    const id=url.searchParams.get('meeting_id');lookedUp.push(id);
+    return id===hex?Response.json({notes:[{note_id:'fixture'}]}):new Response(null,{status:400});
+   }
+   assert.equal(url.pathname,'/v2/my_notes/notes/fixture/content');
+   return Response.json({note_id:'fixture',transcript:{items:[{start_time:'00:00:05.000',end_time:'00:00:09.000',text:'An example of a simile.'}]}});
+  };
+  const text=await fetchMyNotesTranscript(f.env,{connection_user_id:'teacher',meeting_uuid:base64,meeting_id:'12345678901'});
+  assert.match(text,/An example of a simile/);
+  assert.deepEqual(lookedUp,[base64,hex]);
+ } finally {global.fetch=original;f.db.close();}
+});
 
 test('automatic checks save whichever Zoom artifact is available without AI, then check only the missing one', async () => {
  for (const first of ['transcript','recap']) {
