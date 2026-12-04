@@ -65,9 +65,11 @@ export async function recoverZoomRecaps(env,userId,classId=null,lessonId=null){
  await env.DB.prepare(`INSERT INTO zoom_recap_jobs(class_id,lesson_id,meeting_uuid,available_at)
   SELECT class_id,lesson_id,meeting_uuid,? FROM zoom_lessons
   WHERE connection_user_id=? AND auto_recap=1 AND meeting_state='ended' AND meeting_uuid<>''
-  AND recap_status<>'ready' AND (? IS NULL OR class_id=?) AND (? IS NULL OR lesson_id=?)
+  AND (recap_status<>'ready' OR (auto_quiz=1 AND quiz_status='waiting') OR
+    (? IS NOT NULL AND NOT EXISTS(SELECT 1 FROM class_files f WHERE f.class_id=zoom_lessons.class_id AND f.transcript_lesson_id=zoom_lessons.lesson_id AND f.ready=1)))
+  AND (? IS NULL OR class_id=?) AND (? IS NULL OR lesson_id=?)
   ON CONFLICT(class_id,lesson_id,meeting_uuid) DO UPDATE SET status='pending',attempts=0,
   available_at=excluded.available_at,lease_until=0
   WHERE zoom_recap_jobs.lease_until<=excluded.available_at`)
-  .bind(Date.now(),userId,classId,classId,lessonId,lessonId).run();
+  .bind(Date.now(),userId,lessonId,classId,classId,lessonId,lessonId).run();
 }

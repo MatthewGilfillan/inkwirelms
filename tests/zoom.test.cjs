@@ -13,7 +13,7 @@ test('past lesson recovery binds its exact instance after missed webhooks and re
   };
   const result=await f.meeting('teacher',{action:'save-transcript',revision:0,importSummary:true});assert.equal(result.summaryStatus,'ready');assert.match(result.transcript.filename,/2026-11-27/);
   const row=f.db.prepare('SELECT * FROM zoom_lessons').get();assert.equal(row.meeting_uuid,'nov27');assert.equal(row.meeting_state,'ended');assert.equal(row.recap_status,'ready');assert.match(row.recap_summary,/textual evidence/);
-  assert.equal(f.db.prepare('SELECT status FROM zoom_recap_jobs').get().status,'pending');assert.equal(f.db.prepare('SELECT student_download FROM class_files').get().student_download,0);assert.ok(calls.every(u=>!u.includes('/nov28/')));
+  assert.equal(f.db.prepare('SELECT count(*) AS n FROM zoom_recap_jobs').get().n,0);assert.equal(f.db.prepare('SELECT student_download FROM class_files').get().student_download,0);assert.ok(calls.every(u=>!u.includes('/nov28/')));
   await f.meeting('student',{action:'save-transcript',revision:row.revision},403);
  }finally{global.fetch=original;f.db.close();}
 });
@@ -358,5 +358,162 @@ test('Zoom recording completion publishes the share link, and explicit transcrip
    assert.equal((await request(saved.transcript.downloadURL,role)).status,404);
   }
   assert.equal((await request(list,'teacher',{action:'sharing',id:files[0].id,revision:1,aiEnabled:true,studentDownload:true})).status,403);
+ }finally{global.fetch=original;f.db.close();}
+});
+
+function zoomArtifacts(available, calls, uuid = 'exact-instance') {
+ const text = 'Teacher: We practised answering questions using evidence from the lesson.';
+ return async url => {
+  const path = new URL(url).pathname;
+  calls.push(path);
+  if (path === '/v2/meetings/'+uuid+'/recordings') return new Response(null,{status:404});
+  if (path === '/v2/meetings/'+uuid+'/transcript') return available.transcript
+   ? Response.json({meeting_id:uuid,host_id:'zoom-host',account_id:'zoom-account',can_download:true,download_url:'https://zoom.us/rec/download/'+uuid})
+   : new Response(null,{status:404});
+  if (path === '/rec/download/'+uuid) return new Response(text);
+  if (path === '/v2/meetings/'+uuid+'/meeting_summary') return available.recap
+   ? Response.json({meeting_uuid:uuid,meeting_id:'12345678901',meeting_host_id:'zoom-host',summary_content:'We practised using evidence.'})
+   : new Response(null,{status:404});
+  throw Error('Unexpected Zoom fixture request '+path);
+ };
+}
+
+test('automatic checks save whichever Zoom artifact is available without AI, then check only the missing one', async () => {
+ for (const first of ['transcript','recap']) {
+  const f=await fixture(), original=global.fetch;
+  try {
+   await f.create(); await f.webhook('meeting.ended'); await f.webhook('recording.transcript_completed');
+   const calls=[], available={[first]:true}; global.fetch=zoomArtifacts(available,calls);
+   await f.events.processZoomRecaps(f.env);
+   const file=()=>f.db.prepare('SELECT id,filename,zoom_occurrence_uuid FROM class_files WHERE class_id=? AND transcript_lesson_id=?').get(f.classId,'lesson-one');
+   const originalFile=file();
+   assert.equal(Boolean(originalFile),first==='transcript');
+   assert.equal((await f.meeting()).meeting.recapStatus,first==='recap'?'ready':'waiting');
+   assert.equal((await f.meeting()).followUp.status,'pending');
+   const callCount=calls.length; await f.events.processZoomRecaps(f.env); assert.equal(calls.length,callCount);
+   available.transcript=available.recap=true; calls.length=0;
+   f.db.prepare('UPDATE zoom_recap_jobs SET available_at=0').run();
+   await f.events.processZoomRecaps(f.env);
+   if (first==='transcript') { assert.deepEqual(calls,['/v2/meetings/exact-instance/meeting_summary']);assert.equal(file().id,originalFile.id); }
+   else assert.ok(calls.every(path=>!path.endsWith('/meeting_summary')));
+   assert.equal(file().zoom_occurrence_uuid,'exact-instance');
+   assert.equal((await f.meeting()).followUp.status,'done');assert.equal((await f.meeting('student')).followUp,undefined);
+   const {handleClassFiles}=await import('../cloudflare/class-files.mjs');
+   const files=(classId,role)=>handleClassFiles(f.req('/api/class-files/classes/'+classId),f.env,f.users[role],helpers).then(r=>r.json());
+   const [entry]=(await files(f.classId,'invitedTeacher')).files;
+   assert.ok(entry.transcript);assert.equal(entry.id,file().id);assert.match(entry.filename,/Zoom transcript\.txt$/);
+   assert.deepEqual((await files(f.otherClass,'otherTeacher')).files,[]);assert.deepEqual((await files(f.classId,'parent')).files,[]);
+   const {handleLessonFeedback}=await import('../cloudflare/lesson-feedback.mjs');
+   const timeline=await handleLessonFeedback(f.req('/api/lesson-feedback/classes/'+f.classId+'/lessons/lesson-one'),f.env,f.users.teacher,helpers);
+   assert.equal((await timeline.json()).transcript.downloadURL,entry.downloadURL);
+   const saved=await handleClassFiles(f.req(entry.downloadURL),f.env,f.users.teacher,helpers);
+   assert.match(await saved.text(),/using evidence/);
+   const wrongClass=await handleClassFiles(f.req(entry.downloadURL.replace(f.classId,f.otherClass)),f.env,f.users.otherTeacher,helpers);
+   assert.equal(wrongClass.status,404);
+   calls.length=0;await f.webhook('recording.transcript_completed');await f.events.processZoomRecaps(f.env);
+   assert.deepEqual(calls,[]);assert.equal(f.objects.size,1);
+  } finally {global.fetch=original;f.db.close();}
+ }
+});
+
+test('manual follow-up can recover a missing recap with automatic checks off, then preserve a teacher correction',async()=>{
+ const f=await fixture(),original=global.fetch;
+ try {
+  await f.create(false);await f.webhook('meeting.ended');
+  const calls=[],available={transcript:true};global.fetch=zoomArtifacts(available,calls);
+  const check=async()=>f.meeting('teacher',{action:'save-transcript',importSummary:true,revision:(await f.meeting()).meeting.revision});
+  const first=await check();assert.ok(first.transcript);assert.equal(first.summaryStatus,'waiting');assert.equal(first.followUp,null);
+  available.recap=true;calls.length=0;const second=await check();assert.deepEqual(second.transcript,first.transcript);
+  assert.deepEqual(calls,['/v2/meetings/exact-instance/meeting_summary']);assert.equal(second.summaryStatus,'ready');
+  const revision=(await f.meeting()).meeting.revision;
+  await f.meeting('teacher',{action:'correct-recap',revision,summary:'Teacher reviewed the class recap.'});
+  calls.length=0;await check();assert.deepEqual(calls,[]);assert.equal((await f.meeting('parent')).meeting.recapSummary,'Teacher reviewed the class recap.');
+  assert.equal(f.db.prepare('SELECT count(*) n FROM zoom_recap_jobs').get().n,0);
+ }finally{global.fetch=original;f.db.close();}
+});
+
+test('a missed recurring webhook triggers a scheduled historical check, with backoff and exact lesson matching',async t=>{
+ const f=await fixture(),original=global.fetch;
+ let clock=Date.parse('2026-11-26T08:00:00Z');
+ t.mock.method(Date,'now',()=>clock);
+ try {
+  const {checkScheduledZoomLessons}=await import('../cloudflare/zoom-scheduled-followup.mjs');
+  scheduleFriday(f,'2026-11-27');await f.credentials(clock+10*86400000);
+  global.fetch=async()=>Response.json({id:'12345678901',host_id:'zoom-host'});await weeklyAutomation(f,{autoQuiz:false});
+  const calls=[],available={transcript:true,recap:true},artifacts=zoomArtifacts(available,calls,'friday-lesson');
+  let started=false;
+  global.fetch=async url=>{
+   const path=new URL(url).pathname;
+   if(path.endsWith('/instances')){calls.push(path);return Response.json({meetings:started?[{uuid:'friday-lesson',start_time:'2026-11-27T09:45:00Z'}]:[]});}
+   if(path==='/v2/past_meetings/friday-lesson'){calls.push(path);return Response.json({uuid:'friday-lesson',id:'12345678901',host_id:'zoom-host',start_time:'2026-11-27T09:45:00Z'});}
+   return artifacts(url);
+  };
+  clock=Date.parse('2026-11-27T10:30:00Z');await checkScheduledZoomLessons(f.env);assert.deepEqual(calls,[]);
+  clock=Date.parse('2026-11-27T10:50:01Z');await Promise.all([checkScheduledZoomLessons(f.env),checkScheduledZoomLessons(f.env)]);
+  assert.equal(calls.length,1);assert.equal((await f.meeting()).meeting.inherited,true);assert.ok((await f.meeting()).followUp.nextAt>clock);
+  await checkScheduledZoomLessons(f.env);assert.equal(calls.length,1);
+  started=true;clock+=5*60000;await checkScheduledZoomLessons(f.env);await f.events.processZoomRecaps(f.env);
+  assert.equal((await f.meeting()).meeting.recapStatus,'ready');
+  assert.equal(f.db.prepare('SELECT zoom_occurrence_uuid FROM class_files WHERE class_id=? AND transcript_lesson_id=?').get(f.classId,'lesson-one').zoom_occurrence_uuid,'friday-lesson');
+  const complete=calls.length;await checkScheduledZoomLessons(f.env);await f.events.processZoomRecaps(f.env);assert.equal(calls.length,complete);
+ }finally{global.fetch=original;f.db.close();}
+});
+
+test('the follow-up migration reopens only recently incomplete opted-in lessons and preserves their class files',async()=>{
+ const f=await fixture();
+ try{
+  await f.create();
+  const today=f.db.prepare("SELECT date('now') AS value").get().value;
+  const cases=[
+   ['missing','failed','waiting',today,1,0],['complete','done','ready',today,1,0],
+   ['off','failed','waiting',today,0,0],['old','failed','waiting','2020-01-01',1,0],
+   ['leased','failed','waiting',today,1,Date.now()+600000],['cancelled','failed','waiting',today,1,0]
+  ];
+  f.db.exec('DROP TABLE zoom_occurrence_checks; ALTER TABLE class_files DROP COLUMN zoom_occurrence_uuid');
+  f.course.lessons=cases.map(([id,,,date])=>({...f.course.lessons[0],id,date,status:id==='cancelled'?'cancelled':'scheduled'}));
+  f.db.prepare('UPDATE course_overviews SET content=? WHERE class_id=?').run(JSON.stringify(f.course),f.classId);
+  for(const [id,status,recap,,optIn,lease] of cases){
+   f.db.prepare("INSERT INTO zoom_lessons(class_id,lesson_id,connection_user_id,meeting_id,meeting_uuid,join_url,meeting_state,auto_recap,recap_status,recap_summary,updated_by,updated_at) VALUES(?,?,'teacher','12345678901',?,'','ended',?,?,'Existing recap','teacher',0)").run(f.classId,id,id,optIn,recap);
+   f.db.prepare('INSERT INTO zoom_recap_jobs(class_id,lesson_id,meeting_uuid,status,attempts,available_at,lease_until) VALUES(?,?,?,?,12,0,?)').run(f.classId,id,id,status,lease);
+  }
+  f.db.prepare("INSERT INTO class_files(id,class_id,filename,kind,mime,bytes,storage_key,ready,created_by,created_at,transcript_lesson_id) VALUES('saved',?,'lesson.txt','resource','text/plain',40,'existing',1,'teacher',0,'complete')").run(f.classId);
+  f.db.exec(require('node:fs').readFileSync('cloudflare/migrations/0032_zoom_lesson_followup.sql','utf8'));
+  for(const [id,status] of cases)assert.equal(f.db.prepare('SELECT status FROM zoom_recap_jobs WHERE lesson_id=?').get(id).status,id==='missing'?'pending':status,id);
+  assert.equal(f.db.prepare("SELECT attempts FROM zoom_recap_jobs WHERE lesson_id='missing'").get().attempts,0);
+  assert.equal(f.db.prepare("SELECT storage_key FROM class_files WHERE id='saved'").get().storage_key,'existing');
+  assert.ok(f.db.prepare("SELECT recap_summary FROM zoom_lessons WHERE lesson_id='complete'").get().recap_summary==='Existing recap');
+ }finally{f.db.close();}
+});
+
+test('the AI recap fallback reuses only a transcript verified for the same Zoom occurrence',async()=>{
+ const f=await fixture(),original=global.fetch;
+ try{
+  await f.create();await f.webhook('recording.transcript_completed');
+  global.fetch=zoomArtifacts({transcript:true},[]);await f.events.processZoomRecaps(f.env);
+  assert.equal(f.db.prepare('SELECT zoom_occurrence_uuid FROM class_files').get().zoom_occurrence_uuid,'exact-instance');
+  Object.assign(f.env,{OPENAI_PLANNING_ENABLED:'true',OPENAI_API_KEY:'fictional'});
+  const calls=[];global.fetch=async(url,options)=>{
+   const path=new URL(url).pathname;calls.push(path);
+   if(path.endsWith('/meeting_summary'))return new Response(null,{status:403});
+   if(path==='/v1/responses'){assert.match(options.body,/evidence from the lesson/);return pipelineFetch()(url,options);}
+   throw Error('Unexpected repeat transcript download');
+  };
+  f.db.prepare('UPDATE zoom_recap_jobs SET available_at=0').run();await f.events.processZoomRecaps(f.env);
+  assert.equal((await f.meeting()).meeting.recapStatus,'ready');assert.deepEqual(calls,['/v2/meetings/exact-instance/meeting_summary','/v1/responses']);
+ }finally{global.fetch=original;f.db.close();}
+});
+
+test('a native Zoom recap preserves the existing generation of evidence-backed learning goals',async()=>{
+ const f=await fixture(),original=global.fetch;
+ try{
+  f.course.lessons[0].goal='';f.db.prepare('UPDATE course_overviews SET content=? WHERE class_id=?').run(JSON.stringify(f.course),f.classId);
+  await f.create();await f.webhook('recording.transcript_completed');
+  Object.assign(f.env,{OPENAI_PLANNING_ENABLED:'true',OPENAI_API_KEY:'fictional'});
+  const evidence='using evidence from the lesson',artifacts=zoomArtifacts({transcript:true,recap:true},[]);
+  global.fetch=async url=>new URL(url).pathname==='/v1/responses'
+   ? Response.json({status:'completed',model:'fixture',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({summary:'Generated recap',homework:null,students:[],learningGoals:[{text:'Support answers with evidence',evidence}]})}]}]})
+   : artifacts(url);
+  await f.events.processZoomRecaps(f.env);
+  const meeting=(await f.meeting()).meeting;assert.equal(meeting.recapSummary,'We practised using evidence.');assert.equal(meeting.learningGoals,'Support answers with evidence');
  }finally{global.fetch=original;f.db.close();}
 });

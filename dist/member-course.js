@@ -3,7 +3,7 @@ import {applyClassPalette} from './class-palettes.mjs';
 import {timelineState,focusedTimeline} from './timeline-model.mjs?v=20261123-zoom-join';
 import {lessonSessionControls} from './lesson-session.js';
 import {teacherLessonHTML,boardEvidenceHTML,openEvidencePreview} from './timeline-view.js?v=20261123-feedback-dialogs';
-import {mountZoomMeeting,openWeeklyZoom} from './zoom-meetings.js?v=20261123-feedback-dialogs';
+import {mountZoomMeeting,openWeeklyZoom} from './zoom-meetings.js?v=20261204-zoom-followup';
 import {renderPublishedGrades} from './gradebook.js?v=20261110-gradebook';
 import {createAssignments} from './assignments-workspace.js?v=20261124-assignment-index';
 import {createLessonQuiz} from './lesson-quiz.js?v=20261123-question-types';

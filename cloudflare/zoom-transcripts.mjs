@@ -25,7 +25,12 @@ async function downloadTranscript(url,token){
  const target=new URL(url);
  if(target.protocol!=='https:'||target.username||target.password||target.port||!/(^|\.)zoom\.(us|com)$/.test(target.hostname))throw Error('Invalid transcript download host.');
  const response=await fetch(target.href,{redirect:'manual',signal:AbortSignal.timeout(20000),headers:{Authorization:'Bearer '+token}});
- if(!response.ok){await response.body?.cancel();throw Error('Transcript download unavailable.');}
+ if(!response.ok){
+  await response.body?.cancel();
+  const error=Error('Transcript download unavailable.');
+  if(response.status>=400)error.zoomStatus=response.status;
+  throw error;
+ }
  const text=await boundedText(response,524288);if(new TextEncoder().encode(text).length<30)throw Error('Transcript is incomplete.');return text;
 }
 export async function fetchZoomTranscript(env,meeting){
@@ -43,7 +48,7 @@ export async function fetchZoomTranscript(env,meeting){
   // the latest occurrence; using UUID is essential for historical class safety.
   const transcript=await zoomAPI(env,meeting.connection_user_id,'/meetings/'+encodedMeetingUUID(meeting.meeting_uuid,true)+'/transcript');
   if(transcript.meeting_id!==meeting.meeting_uuid||transcript.host_id!==meeting.zoom_user_id||transcript.account_id!==meeting.account_id)throw Error('Transcript instance mismatch.');
-  if(transcript.can_download!==true||!transcript.download_url)throw Error('Transcript is not available to download.');
+  if(transcript.can_download!==true||!transcript.download_url)throw Object.assign(Error('Transcript is not available to download.'),{transcriptPending:true});
   files=[{download_url:transcript.download_url}];source='meeting';
  }
  if(files.length>20)throw Error('Too many transcript segments.');

@@ -1,7 +1,7 @@
 import {api,escape,requestId} from './workspace-shared.js';
 import {ratingFields,homeworkStatuses,validateAssessment} from './lesson-feedback-model.mjs';
 import {renderLessonReport} from './lesson-feedback-view.js?v=20261123-feedback-dialogs';
-import {createLessonTranscriptArchive,encodeTranscriptFile} from './lesson-transcript-archive.js?v=20261203-transcript-recovery';
+import {createLessonTranscriptArchive,encodeTranscriptFile} from './lesson-transcript-archive.js?v=20261204-zoom-followup';
 
 let sharedFeedback;
 export function createLessonFeedback() {
@@ -110,7 +110,7 @@ export function createLessonFeedback() {
     trigger=button;activeClassId=classId;activeLessonId=lessonId;publishedChange=false;const version=++epoch;route=`/api/lesson-feedback/classes/${classId}/lessons/${lessonId}`;data=null;dirty=false;attemptId='';form.hidden=true;selectMode(options.mode||'assessment');setError();status(mode==='transcript'?'Loading transcript and summary…':'Loading lesson feedback…');dialog.showModal();
     try{
       const result=await api(route);if(version!==epoch)return;data={...result,loadedAt:performance.now()};
-      archive.open({saved:data.transcript,feedbackPath:route,courseRevision:data.courseRevision,
+      archive.open({saved:data.transcript,feedbackPath:route,courseRevision:data.courseRevision,onChanged:()=>{publishedChange=true;},
         zoomPath:`/api/zoom/classes/${classId}/lessons/${lessonId}`});
       if(mode==='transcript')archive.checkZoom();
       $('[data-feedback-lesson]').textContent=data.lesson.title;

@@ -20,14 +20,16 @@ export function createLessonTranscriptArchive({root, fileInput, uploadButton}) {
     <h3>Class transcript</h3>
     <p data-transcript-file></p>
     <div class="teacher-actions">
-      <button type="button" class="teacher-button secondary" data-transcript-zoom hidden><svg class="zoom-video-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3" y="6" width="12" height="12" rx="3"/><path d="m16 10 5-3v10l-5-3z"/></svg> Get lesson transcript</button>
+      <button type="button" class="teacher-button secondary" data-transcript-zoom hidden><svg class="zoom-video-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#0b5cff"/><rect x="4.5" y="8" width="10" height="8" rx="1.5" fill="white"/><path d="m15.5 10 4-2.5v9l-4-2.5z" fill="white"/></svg><span data-zoom-check-label>Get lesson transcript</span></button>
       <button type="button" class="teacher-button secondary" data-transcript-view hidden aria-expanded="false" aria-controls="${previewId}">View transcript</button>
       <a class="teacher-button secondary" data-transcript-download hidden download>Download transcript</a>
     </div>
-    <p data-transcript-message role="status"></p>
+    <p data-zoom-followup-hint hidden></p><p data-transcript-message role="status"></p>
     <pre id="${previewId}" hidden></pre>`;
   const fileName = root.querySelector('[data-transcript-file]');
   const zoomButton = root.querySelector('[data-transcript-zoom]');
+  const zoomLabel = root.querySelector('[data-zoom-check-label]');
+  const followUpHint = root.querySelector('[data-zoom-followup-hint]');
   const viewButton = root.querySelector('[data-transcript-view]');
   const download = root.querySelector('[data-transcript-download]');
   const preview = root.querySelector('#'+previewId);
@@ -44,7 +46,19 @@ export function createLessonTranscriptArchive({root, fileInput, uploadButton}) {
       : canReadZoom ? 'Zoom transcript' : 'No transcript is available for this lesson yet.';
     // Fetching a Zoom transcript does not depend on the manual-upload controls.
     // Keep recovery available even when the completion webhook was missed.
-    zoomButton.hidden = !state?.zoomPath || !state?.zoom?.meeting?.meetingId || Boolean(saved);
+    const meeting = state?.zoom?.meeting;
+    const missingRecap = meeting?.recapStatus !== 'ready';
+    zoomButton.hidden = !state?.zoomPath || !meeting?.meetingId || Boolean(saved && !missingRecap);
+    zoomLabel.textContent = saved || state?.attempted ? 'Check Zoom again' : 'Get lesson transcript';
+    followUpHint.hidden = zoomButton.hidden;
+    if (!followUpHint.hidden) {
+      const followUp = state.zoom.followUp;
+      const automatic = !meeting.autoRecap ? '' : meeting.zoomDisconnected ? 'Reconnect the Zoom host to resume automatic checks. '
+        : followUp?.status === 'failed' ? 'Automatic checks need teacher attention. '
+        : followUp?.nextAt > Date.now() ? 'Next automatic check from '+new Date(followUp.nextAt).toLocaleString()+'. '
+        : 'Automatic follow-up is enabled. ';
+      followUpHint.textContent = automatic + 'A recovered transcript goes in Class files → Class transcripts. A recovered recap appears on the class timeline.';
+    }
     viewButton.hidden = !saved && !canReadZoom;
     viewButton.textContent = preview.hidden ? (saved ? 'View transcript' : 'View Zoom transcript') : 'Hide transcript';
     viewButton.setAttribute('aria-expanded', String(!preview.hidden));
@@ -68,7 +82,7 @@ export function createLessonTranscriptArchive({root, fileInput, uploadButton}) {
   }
 
   async function checkZoom() {
-    if (!state || state.saved || state.checkedZoom) return;
+    if (!state || state.checkedZoom) return;
     const version = generation;
     state.checkedZoom = true;
     try {
@@ -93,14 +107,19 @@ export function createLessonTranscriptArchive({root, fileInput, uploadButton}) {
   }
 
   function saved(result) {
-    state.saved = result.transcript;
+    if (result.transcript) state.saved = result.transcript;
+    if (result.summaryStatus === 'ready' && state.zoom?.meeting) state.zoom.meeting.recapStatus = 'ready';
+    if (state.zoom && 'followUp' in result) state.zoom.followUp = result.followUp;
     preview.hidden = true;
     preview.textContent = '';
-    status.textContent = 'Transcript saved in Class files → Class transcripts.'+(result.summaryStatus==='ready'?' Zoom’s saved class summary was also recovered.':result.summaryMessage?' '+result.summaryMessage:'');
+    status.textContent = [result.transcript ? 'Transcript saved in Class files → Class transcripts.' : result.transcriptMessage,
+      result.summaryStatus === 'ready' ? 'The class recap is available on the timeline.' : result.summaryMessage].filter(Boolean).join(' ');
+    if (result.transcript || result.summaryStatus === 'ready') state.onChanged?.();
   }
 
   zoomButton.onclick = () => run(async (context, live) => {
-    status.textContent = 'Fetching the linked transcript from Zoom…';
+    context.attempted = true;
+    status.textContent = 'Checking Zoom for missing lesson materials…';
     const current=await api(context.zoomPath);
     if(!live())return;
     context.zoom=current;
