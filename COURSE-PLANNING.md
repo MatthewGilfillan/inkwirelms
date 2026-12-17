@@ -4,12 +4,12 @@ Open a class on the signed-in `/teacher` dashboard, then **Build course overview
 
 Teaching formats include:
 
-| Format | Starting allocation | Calendar |
-| --- | --- | --- |
-| Rivendell full course | 15 × 120 minutes | Once weekly for 15 weeks |
-| Summer course | 10 × 90 minutes | Individual class dates to arrange |
-| Upper primary literature, Grades 4–6 | 15 × 50 minutes | Individual class dates to arrange |
-| Custom | Editable lesson count and duration | 1–7 lessons per week, or individual dates |
+| Format                               | Starting allocation                | Calendar                                  |
+| ------------------------------------ | ---------------------------------- | ----------------------------------------- |
+| Rivendell full course                | 15 × 120 minutes                   | Once weekly for 15 weeks                  |
+| Summer course                        | 10 × 90 minutes                    | Individual class dates to arrange         |
+| Upper primary literature, Grades 4–6 | 15 × 50 minutes                    | Individual class dates to arrange         |
+| Custom                               | Editable lesson count and duration | 1–7 lessons per week, or individual dates |
 
 Upper primary separates book sections from lesson numbers: author pre-reading, seven study sections and an optional Section 8 writing activity. The total lesson count stays editable, with an initial balanced allocation across sections. Teachers supply the actual text, questions and activities.
 
