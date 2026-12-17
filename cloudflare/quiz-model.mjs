@@ -1,1 +1,1 @@
-export {validateQuiz} from '../dist/quiz-definition.mjs';
+export { validateQuiz } from '../dist/quiz-definition.mjs';

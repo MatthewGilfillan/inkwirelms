@@ -26,7 +26,6 @@ The timeline shows the latest score and percentage, best score and attempt count
 
 Migration `0009_lesson_quizzes.sql` stores definitions and attempts. Definitions support 1–20 questions with 2–4 choices and optional explanations. The answer key locks atomically when the first attempt starts, keeping every attempt comparable. Each learner can complete up to 20 attempts; a partial attempt is resumed instead of duplicated. Resubmitting the same attempt cannot change or duplicate its score. Questions and correct answers are revealed for review only after submission. Lessons with quizzes retain their IDs when rescheduled and cannot be replaced accidentally. Cancelled lessons preserve old results and reject new submissions.
 
-
 ## AI quiz resources and drafts
 
 Teachers can upload a book or chapter excerpts, unit plans, and supporting files under Course overview → Resources & AI quizzes, or in the lesson quiz editor. PDF, DOC/DOCX, CSV, XLS/XLSX, TXT and VTT are accepted (20 MiB per file, eight files / 40 MiB per course). Files are privately uploaded to OpenAI Files with purpose `user_data`; only course teachers can list or remove their metadata. Provider file IDs and source files are never returned to families. Removal deletes the provider file before removing its record. Soft-deleted classes retain their resources for restoration. No secrets or file bodies are logged.

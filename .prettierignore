@@ -3,3 +3,6 @@ node_modules/
 cloudflare/migrations/
 package-lock.json
 **/assets/
+wrangler.jsonc
+wrangler.production.jsonc
+.wrangler/
