@@ -3,7 +3,7 @@ export function validDisplayTimeZone(value){
  try{new Intl.DateTimeFormat('en',{timeZone:value});return true;}catch{return false;}
 }
 export function deviceTimeZone(){
- try{const zone=new Intl.DateTimeFormat().resolvedOptions().timeZone;if(validDisplayTimeZone(zone))return zone;}catch{}
+ try{const zone=new Intl.DateTimeFormat().resolvedOptions().timeZone;if(validDisplayTimeZone(zone))return zone;}catch{ /* intentionally ignored */ }
  return 'UTC';
 }
 export function resolveDisplayTimeZone(preference){return validDisplayTimeZone(preference)?preference:deviceTimeZone();}
@@ -12,7 +12,7 @@ export function currentDisplayTimeZone(){return resolveDisplayTimeZone(preferenc
 export async function loadDisplayTimeZone(){
  if(!loading)loading=(async()=>{
   try{const response=await fetch('/api/account/preferences',{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(10000)});if(response.ok){const data=await response.json();preference=validDisplayTimeZone(data.timeZone)?data.timeZone:null;}}
-  catch{}return currentDisplayTimeZone();
+  catch{ /* intentionally ignored */ }return currentDisplayTimeZone();
  })();
  return loading;
 }

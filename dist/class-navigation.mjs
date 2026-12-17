@@ -10,5 +10,5 @@ export function lastClassLocation(userId){
 
 export function rememberClassLocation(userId,classId,tab){
   if(!userId)return;
-  try{localStorage.setItem(key(userId),JSON.stringify({classId,tab}));}catch{}
+  try{localStorage.setItem(key(userId),JSON.stringify({classId,tab}));}catch{ /* intentionally ignored */ }
 }

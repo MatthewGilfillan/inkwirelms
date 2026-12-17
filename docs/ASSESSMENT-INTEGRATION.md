@@ -77,21 +77,17 @@ Student names in Assessment and the regular class roster open the full student p
 
 `dist/educade-student-view.js` adapts EDUCADE's `renderProfile`, learning-area axes, cumulative four-week progress and Glows & Grows patterns from the same development source commit. Reading Foundations and Literacy retain separate evidence. The page includes chart choices, subject navigation, current support counts, inline responses, the skill catalogue, lesson feedback and a notebook link. Its relative strengths and next practice areas come from recorded accuracy; they do not assign standards attainment. No unsupported report-generation or grouping controls are included.
 
-
 ## Inline class evidence
 
 The class table adapts EDUCADE's independent learner-row and subject-column expansion. Show learning evidence toggles summaries in that row without changing the route; student names and score buttons retain full profile navigation. Expanded areas show actual correct/attempt counts, hint and support counts, encountered skills and nested, scrollable response histories. Unassessed areas remain No evidence yet. Native details retain their open state across class-table rerenders. Class changes reset expansion, and row toggles preserve focus and the table scroll position.
-
 
 ## Provisional B–M+ percentage estimates
 
 At the owner's request, Standards progress now displays a provisional conversion of recorded practice accuracy in both class and student views: B 0–39%, B+ 40–54%, D 55–69%, D+ 70–79%, M 80–89%, M+ 90–100%. The shared conversion uses the same rounded percentage as the progress bars. Missing evidence remains ungraded. Labels and a visible band key identify these as estimates; this display conversion does not write curriculum judgments, overwrite course standards or assign an understanding grade. Thresholds live in `dist/assessment-progress-scale.mjs` for later refinement.
 
-
 ## LMS appearance
 
 `lms-theme.js` applies an explicit browser preference before first paint and mounts the same accessible Dark mode switch next to the account menu in teacher, student, parent and notebook headers. Light is the default. The choice is saved only on a toggle, survives navigation/reload, synchronizes through storage events and degrades to page-only state when storage is unavailable. No profile or classroom data is written. `lms-theme.css` supplies the navy screen palette, dark glass header, assessment/chart/grade surfaces, forms and notebook chrome. Notebook paper and print colours remain unchanged. Header labels use Dashboard in both teacher and notebook navigation.
-
 
 ## Calendar and header updates
 
