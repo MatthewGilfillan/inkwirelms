@@ -1,11 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const {
-  fixture,
-  users,
-  definition,
-  cid,
-} = require('./helpers/quiz-fixture.cjs');
+const { fixture, users, definition } = require('./helpers/quiz-fixture.cjs');
 const poll = {
   type: 'poll',
   prompt: 'Which character would you like to discuss?',

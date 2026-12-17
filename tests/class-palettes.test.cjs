@@ -192,8 +192,7 @@ test('calendar exposes school marks only on the teacher’s linked classes and k
   try {
     const { handleCalendar } = await import('../cloudflare/calendar.mjs'),
       { defaults, generateLessons } = await import('../dist/course-model.mjs'),
-      { calendarMonthHTML } = await import('../dist/calendar-view.js'),
-      { classPaletteStyle } = await import('../dist/class-palettes.mjs');
+      { calendarMonthHTML } = await import('../dist/calendar-view.js');
     f.env.ORGANISATIONS_ENABLED = 'true';
     const org = crypto.randomUUID(),
       course = {

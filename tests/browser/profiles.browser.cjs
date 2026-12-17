@@ -1,11 +1,7 @@
 const { test } = require('node:test'),
   assert = require('node:assert/strict'),
   { chromium } = require('playwright');
-const {
-  profileFixture,
-  users,
-  origin,
-} = require('../helpers/profile-fixture.cjs');
+const { profileFixture, users } = require('../helpers/profile-fixture.cjs');
 test('avatar builder, creature choices, reload, private photo crop, retry and mobile under strict CSP', async () => {
   const f = await profileFixture(),
     errors = [];

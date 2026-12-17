@@ -101,7 +101,9 @@ export async function saveClassTranscript(
           .first())
       )
         await discard();
-    } catch {}
+    } catch {
+      /* intentionally ignored */
+    }
     throw error;
   }
   if (row) return publicTranscript(classId, row);

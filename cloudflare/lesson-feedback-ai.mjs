@@ -297,10 +297,12 @@ export async function generateLessonFeedback(
     };
   } catch (error) {
     if (controller.signal.aborted)
+      // eslint-disable-next-line preserve-caught-error -- the user-facing message replaces the original error on purpose
       throw Error(
         'OpenAI took too long. Your ratings are saved; try again later.',
       );
     if (error.message.startsWith('OpenAI')) throw error;
+    // eslint-disable-next-line preserve-caught-error -- the user-facing message replaces the original error on purpose
     throw Error(
       'The OpenAI request failed. Your ratings are saved; try again later.',
     );

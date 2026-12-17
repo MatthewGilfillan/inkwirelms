@@ -6,7 +6,7 @@ let finished=false,timer,job,helper;
 retry.onclick=async()=>{retry.disabled=true;try{await update({state:'queued',error:null});location.reload();}catch{status.textContent='Insert the file again from your notebook.';}};
 function returnToNotebook(){const url=new URL(job?.returnUrl||'/notebooks',location.origin);if(url.origin!==location.origin||url.pathname!=='/notebooks')throw Error('Invalid notebook destination.');location.replace(url.href);}
 const update=async patch=>{if(!job)return;if(!await officeJob('get',id))throw Error('This printout was cancelled. Return to the notebook.');job={...job,...patch};await officeJob('put',id,job);};
-const fail=async error=>{if(finished)return;finished=true;clearTimeout(timer);status.textContent=error.message||String(error);progress.hidden=true;button.textContent='Return to notebook';try{await update({state:'error',error:status.textContent});}catch{}retry.hidden=!job?.file;};
+const fail=async error=>{if(finished)return;finished=true;clearTimeout(timer);status.textContent=error.message||String(error);progress.hidden=true;button.textContent='Return to notebook';try{await update({state:'error',error:status.textContent});}catch{ /* intentionally ignored */ }retry.hidden=!job?.file;};
 button.onclick=async()=>{if(!finished){finished=true;clearTimeout(timer);await update({state:'error',error:'Printout cancelled. You can attach the file or try again.',file:null});}returnToNotebook();};
 try{
  if(!/^[a-f0-9-]{36}$/.test(id))throw Error('Open this window from a notebook’s Insert as printout button.');
@@ -29,7 +29,7 @@ try{
   }else if(event.data.cmd==='converted'){
    const bytes=helper.FS.readFile(event.data.to);if(bytes.length>10*1024*1024)throw Error('The printout exceeds 10 MB. Attach the original instead.');
    const pdf=new Blob([bytes],{type:'application/pdf'});await update({state:'complete',pdf,file:null});finished=true;clearTimeout(timer);status.textContent='Printout ready. Return to your notebook to see it on the page.';progress.hidden=true;button.textContent='Return to notebook';
-   try{helper.FS.unlink(event.data.from);helper.FS.unlink(event.data.to);}catch{}
+   try{helper.FS.unlink(event.data.from);helper.FS.unlink(event.data.to);}catch{ /* intentionally ignored */ }
    returnToNotebook();
   }else if(event.data.cmd==='failed')throw Error(event.data.message);
  }catch(e){await fail(e);}};});

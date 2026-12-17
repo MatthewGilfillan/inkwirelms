@@ -225,6 +225,7 @@ export async function handleZoomMeetings(request, env, user, { readJSON }) {
         const filename =
           (lesson.date ? lesson.date + ' - ' : '') +
           (lesson.title || 'Lesson')
+            // eslint-disable-next-line no-control-regex -- rejects or strips control characters on purpose
             .replace(/[\\/\x00-\x1f\x7f]/g, '_')
             .slice(0, 95) +
           ' - Zoom transcript.txt';
@@ -311,7 +312,9 @@ export async function handleZoomMeetings(request, env, user, { readJSON }) {
       let startsAt;
       try {
         startsAt = lessonStart(course, lesson);
-      } catch {}
+      } catch {
+        /* intentionally ignored */
+      }
       if (!Number.isFinite(startsAt))
         zoomError('Set a valid lesson date, time and time zone first.');
       // Claim before contacting Zoom, so double clicks cannot create two meetings.

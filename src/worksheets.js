@@ -103,8 +103,7 @@ export async function mountWorksheet(root = document, options = {}) {
     pdfTask,
     fileToUpload,
     uploadRequestId,
-    queuedFeedback = '',
-    textBefore = null;
+    queuedFeedback = '';
   const own = (m) =>
     meta &&
     meta.role !== 'parent' &&
@@ -1350,7 +1349,9 @@ export async function mountWorksheet(root = document, options = {}) {
     let family = 'Calibri';
     try {
       family = fontName($('#text-font').value) || 'Calibri';
-    } catch {}
+    } catch {
+      /* intentionally ignored */
+    }
     return {
       fontSize: Math.max(8, Math.min(96, Number($('#text-size').value) || 16)),
       fontFamily: family,

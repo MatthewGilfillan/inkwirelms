@@ -44,6 +44,7 @@ export function cleanNotebookFile(a = {}) {
     typeof a.fileName !== 'string' ||
     !a.fileName.trim() ||
     a.fileName.length > 180 ||
+    // eslint-disable-next-line no-control-regex -- rejects or strips control characters on purpose
     /[\x00-\x1f\x7f/\\]/.test(a.fileName) ||
     !Object.values(fileTypes).includes(a.mime) ||
     !Number.isInteger(a.size) ||

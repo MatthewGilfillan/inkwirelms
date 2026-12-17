@@ -8,7 +8,6 @@ import {
 } from './notebook-board-page.mjs';
 import { yDocToProsemirrorJSON } from '@tiptap/y-tiptap';
 import { chooseLiveBoardTemplate } from './live-board-template-picker.mjs';
-import { templateById } from '../dist/live-board-templates.mjs';
 import { mountClassBoard } from './class-board.mjs';
 import {
   pageTitleSession,
@@ -184,7 +183,9 @@ function rememberPage(page) {
         ].slice(0, 20),
       ),
     );
-  } catch {}
+  } catch {
+    /* intentionally ignored */
+  }
 }
 function renderRecentPages() {
   const pages = recentPages();
@@ -881,7 +882,7 @@ async function openPage(id) {
           c.localSaved = 1;
         }
       }
-    } catch (e) {
+    } catch {
       c.localFailure = true;
       problem(
         Error(

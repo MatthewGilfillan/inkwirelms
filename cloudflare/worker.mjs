@@ -40,7 +40,7 @@ import { handleQuizJoin } from './quiz-joining.mjs';
 import { handleLessonQuiz } from './lesson-quizzes.mjs';
 import { handleLessonFeedback } from './lesson-feedback.mjs';
 import { createAuth, digest, normalizeEmail } from './auth.mjs';
-import { isTeacher, handleClasses } from './classes.mjs';
+import { handleClasses } from './classes.mjs';
 import { handleEnrollment } from './enrollment.mjs';
 import { handleTranscriptSummary } from './transcript-summary.mjs';
 

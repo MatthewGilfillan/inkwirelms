@@ -2,6 +2,7 @@ import { templateById } from '../dist/live-board-templates.mjs';
 
 const plain = (value) =>
   String(value ?? '')
+    // eslint-disable-next-line no-control-regex -- rejects or strips control characters on purpose
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -87,7 +88,7 @@ export function snapshotThumbnail(snapshot) {
     padding = 32,
     width = (1280 - padding * 2 - gap * (cols - 1)) / cols;
   let shown = 0,
-    content = '';
+    content;
   if (grouped) {
     content = sections
       .map((section, index) => {

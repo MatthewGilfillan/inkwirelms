@@ -145,6 +145,7 @@ export async function saveOrganisationBranding(
     typeof input.displayName !== 'string' ||
     !input.displayName.trim() ||
     input.displayName.trim().length > 100 ||
+    // eslint-disable-next-line no-control-regex -- rejects or strips control characters on purpose
     /[\u0000-\u001f\u007f]/.test(input.displayName) ||
     !colour.test(input.primaryColour || '') ||
     !colour.test(input.accentColour || '') ||

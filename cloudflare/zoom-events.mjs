@@ -103,7 +103,9 @@ export async function handleZoomWebhook(request, env) {
       let share = '';
       try {
         share = zoomURL(object.share_url || '', { recording: true });
-      } catch {}
+      } catch {
+        /* intentionally ignored */
+      }
       if (share)
         await env.DB.prepare(
           'UPDATE zoom_lessons SET recording_url=? WHERE class_id=? AND lesson_id=? AND meeting_uuid=?',

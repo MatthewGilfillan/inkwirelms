@@ -69,6 +69,7 @@ export async function readClassUpload(request) {
     file.size > MAX_FILE
   )
     throw Error('Choose a file between 1 byte and 20 MiB.');
+  // eslint-disable-next-line no-control-regex -- rejects or strips control characters on purpose
   const filename = file.name.replace(/[\x00-\x1f\x7f/\\]/g, '_').slice(0, 180),
     ext = filename.split('.').pop().toLowerCase(),
     mime = types[ext],
@@ -293,6 +294,7 @@ export async function handleClassFiles(
       if (
         !name ||
         name.length > 80 ||
+        // eslint-disable-next-line no-control-regex -- rejects or strips control characters on purpose
         /[\x00-\x1f\x7f/\\]/.test(name) ||
         key === 'class transcripts'
       )

@@ -17,7 +17,7 @@ function eventLabel(event,zone,day){
  return `${start.time}–${end.time}${end.date!==start.date?' (ends '+end.date+')':''}`;
 }
 function eventButton(event,zone,day){
- const label=eventLabel(event,zone,day);let join='';try{join=event.status!=='cancelled'?zoomURL(event.zoom?.joinURL):'';}catch{}
+ const label=eventLabel(event,zone,day);let join='';try{join=event.status!=='cancelled'?zoomURL(event.zoom?.joinURL):'';}catch{ /* intentionally ignored */ }
  const org=event.organisation,icon=org&&/^\/api\/organisation-branding\/[a-f0-9-]{36}\/(icon|logo)\?v=\d+$/.test(org.iconUrl||'');
  const mark=org?`<span class="calendar-school-mark" title="${escape(org.name)}">${icon?`<img src="${escape(org.iconUrl)}" alt="${escape(org.name)}" loading="lazy">`:`<span role="img" aria-label="${escape(org.name)}">${escape((org.name||'S').slice(0,1))}</span>`}</span>`:'';
  const zoom=join?`<a class="calendar-zoom" href="${escape(join)}" target="_blank" rel="noopener noreferrer" aria-label="${escape('Join Zoom lesson · '+event.className+' · '+event.title)}" title="${escape('Join Zoom'+(event.zoom.meetingId?' · '+event.zoom.meetingId:'')+(event.zoom.passcode?' · Passcode: '+event.zoom.passcode:''))}"><svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><path d="M3 5h11a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a3 3 0 0 1-3-3V6a1 1 0 0 1 1-1Zm15 4 4-3v12l-4-3Z"/></svg><span>Join Zoom</span></a>`:'';

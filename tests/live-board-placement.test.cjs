@@ -491,7 +491,7 @@ test('matching section and page names reuse student work and preserve concurrent
       src = await source(f, id),
       section = randomUUID(),
       page = randomUUID(),
-      { seedState, encodeState, decodeState, mergeState } =
+      { seedState, encodeState, mergeState } =
         await import('../src/notebook-sync.mjs'),
       Y = await import('yjs');
     f.db
@@ -560,6 +560,7 @@ test('the originating teacher page selects placement and arbitrary page identifi
   const f = await fixture();
   try {
     const id = await create(f),
+      // eslint-disable-next-line no-unused-vars -- source() is awaited for its side effects and the result is not needed
       first = await source(f, id),
       second = await source(f, id);
     f.db

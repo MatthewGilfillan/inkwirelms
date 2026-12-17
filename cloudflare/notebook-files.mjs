@@ -68,6 +68,7 @@ export async function handleNotebookFile(
     if (
       !fileName.trim() ||
       fileName.length > 180 ||
+      // eslint-disable-next-line no-control-regex -- rejects or strips control characters on purpose
       /[\x00-\x1f\x7f/\\]/.test(fileName)
     )
       throw Error('Invalid file name.');

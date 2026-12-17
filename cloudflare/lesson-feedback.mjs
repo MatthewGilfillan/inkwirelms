@@ -222,7 +222,9 @@ async function familyOverview(
         try {
           endsAt = lessonEnd(course, lesson);
           startsAt = lessonStart(course, lesson);
-        } catch {}
+        } catch {
+          /* intentionally ignored */
+        }
         return {
           ...(teacherTimeline
             ? {
@@ -359,7 +361,9 @@ export async function handleLessonFeedback(request, env, user, helpers) {
   try {
     endsAt = lessonEnd(course, lesson);
     startsAt = lessonStart(course, lesson);
-  } catch {}
+  } catch {
+    /* intentionally ignored */
+  }
   const session = publicLessonSession(
     (await readLessonSession(env, classId, lessonId))?.value,
   );
