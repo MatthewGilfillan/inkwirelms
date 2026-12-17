@@ -9,7 +9,7 @@ helper.thrPort.onmessage=event=>{
   if(!model)throw Error('This document could not be opened.');
   model.storeToURL('file://'+to,[bean('Overwrite',true),bean('FilterName',ext==='ppt'||ext==='pptx'?'impress_pdf_Export':'writer_pdf_Export')]);
   helper.thrPort.postMessage({cmd:'converted',from,to});
- }catch(e){let message='This document could not be converted. Attach the original file instead.';try{const exc=zetajs.catchUnoException(e);if(exc?.Message)console.warn(exc.Message);}catch{}helper.thrPort.postMessage({cmd:'failed',message});}
- finally{try{if(model?.queryInterface(zetajs.type.interface(css.util.XCloseable)))model.close(false);}catch{}}
+ }catch(e){let message='This document could not be converted. Attach the original file instead.';try{const exc=zetajs.catchUnoException(e);if(exc?.Message)console.warn(exc.Message);}catch{ /* intentionally ignored */ }helper.thrPort.postMessage({cmd:'failed',message});}
+ finally{try{if(model?.queryInterface(zetajs.type.interface(css.util.XCloseable)))model.close(false);}catch{ /* intentionally ignored */ }}
 };
 helper.thrPort.postMessage({cmd:'start'});

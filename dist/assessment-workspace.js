@@ -3,22 +3,20 @@ import {createReportingGradebook} from './reporting-gradebook.js?v=20261111-repo
 import {createGradebook} from './gradebook.js?v=20261111-unified';
 import {createStandardsProgress} from './standards-progress.mjs?v=20261111-unified';
 import {connectEvidencePanels} from './evidence-expansion.js';
-import {gradeLabel,standardsLevels} from './gradebook-model.mjs';
+import {gradeLabel} from './gradebook-model.mjs';
 import {liveBoardEvidenceHTML} from './live-board-evidence.mjs?v=20261110-library';
 import {studentPageHTML} from './educade-student-view.js?v=20261111-unified';
 import {assessmentDemoClasses,isAssessmentDemo,loadAssessmentDemo} from './assessment-demo.mjs';
-import {learningTabs,classAxes,axisStats,classOverviewHTML,classRowsHTML,practiceRadarHTML} from './educade-assessment-view.js?v=20261111-unified';
+import {learningTabs,classAxes,classOverviewHTML,classRowsHTML} from './educade-assessment-view.js?v=20261111-unified';
 import catalogue from './assessment-catalogue.mjs?v=20261103-class-view';
-import {standardsPacks,packById,schoolProgressScale} from './standards-registry.mjs';
-import curricula from './assessment-curricula.mjs';
-import {achievementLevels,learnerEvidence,evidenceSummary} from './assessment-model.mjs';
 import {api,escape} from './workspace-shared.js';
 
 export function createAssessmentWorkspace({root,getClasses,openTimeline,openStandards,onDemoInstalled,getClassId,openReporting}) {
   const entry=new URLSearchParams(location.search);
   let reportingGradebook=null,pendingReportingCell=null;
   let boardEvidence=[],boardEvidenceUnavailable=false,gradebook=null,gradebookData={activities:[]},teacherUnavailable=false,disconnectEvidence=()=>{},standardsWorkspace=null,source='both',layout=new URLSearchParams(location.search).get('assessment')==='gradebook'?'reporting':'students',pendingStandard=null,pendingLearner='';
-  let classId=entry.get('class') || assessmentDemoClasses.find(c=>c.id===new URLSearchParams(location.search).get('demo'))?.id || (new URLSearchParams(location.search).get('demo')==='1'?assessmentDemoClasses[0].id:''),learnerId=entry.get('learner') || '',view=['standards','catalogue','skills'].includes(entry.get('assessment'))?'standards':entry.get('assessment')==='gradebook'?'gradebook':'evidence',framework='ccss',domain='all',search='',students=[],lessons=[],courseAssessment=null,libraryPack='ccss-ela',librarySearch='',loading=false,error='',epoch=0,classScope='overall',expandedAxis='',expandedLearner='',classMode='bars',learnerSearch='',learnerSort='name',portrait='photos',skillRecords=[],enduringTargets='',profileScope=Object.hasOwn(learningTabs,entry.get('subject'))?entry.get('subject'):'overall',studentMode='radar',selectedSkill='';
+  // eslint-disable-next-line no-unused-vars -- libraryPack is assigned but never read; left in place so the change stays behaviour-neutral
+  let classId=entry.get('class') || assessmentDemoClasses.find(c=>c.id===new URLSearchParams(location.search).get('demo'))?.id || (new URLSearchParams(location.search).get('demo')==='1'?assessmentDemoClasses[0].id:''),learnerId=entry.get('learner') || '',view=['standards','catalogue','skills'].includes(entry.get('assessment'))?'standards':entry.get('assessment')==='gradebook'?'gradebook':'evidence',students=[],lessons=[],courseAssessment=null,libraryPack='ccss-ela',loading=false,error='',epoch=0,classScope='overall',expandedAxis='',expandedLearner='',classMode='bars',learnerSearch='',learnerSort='name',portrait='photos',skillRecords=[],enduringTargets='',profileScope=Object.hasOwn(learningTabs,entry.get('subject'))?entry.get('subject'):'overall',studentMode='radar',selectedSkill='';
   const $=selector=>root.querySelector(selector),expandedDetails=new Set();
   root.innerHTML=`<div class="assessment-controls"><label ${getClassId?'hidden':''}><strong>Class</strong><select data-assessment-class aria-label="Assessment class"></select></label><div class="assessment-views" role="group" aria-label="Assessment workspace"><button type="button" data-assessment-view="evidence" aria-pressed="true">Learning evidence</button><button type="button" data-assessment-view="standards" aria-pressed="false">Standards progress</button><button type="button" data-assessment-view="gradebook" aria-pressed="false">Gradebook</button></div><button type="button" class="text-button" data-assessment-refresh>Refresh</button></div><p data-assessment-status role="status"></p><div data-assessment-body></div>`;
   const previewRequested=new URLSearchParams(location.search).has('demo');
@@ -92,11 +90,6 @@ export function createAssessmentWorkspace({root,getClasses,openTimeline,openStan
     view='evidence';writeRoute(true);render();window.scrollTo({top:0,behavior:'instant'});$('[data-student-page-title]')?.focus({preventScroll:true});
   }
   function backToClass(){learnerId='';selectedSkill='';view='evidence';writeRoute(true);document.title='Assessment | Ink Wire';render();window.scrollTo({top:0,behavior:'instant'});$('[data-assessment-class]').focus({preventScroll:true});}
-  function courseStandardsHTML(){
-    const selected=courseAssessment?.frameworks || [];
-    if(!selected.length)return `<div class="assessment-course-standards"><span>${courseAssessment?.deferred?'Standards: decide later':'Course standards not selected yet'}</span><button type="button" class="text-button" data-assessment-standards>Choose in course setup</button></div>`;
-    return `<div class="assessment-course-standards">${selected.map(row=>{const pack=packById(row.id);return `<span>${escape(pack.name)} · ${escape(pack.scopes.find(s=>s.id===row.scope)?.label || row.scope)}</span>`;}).join('')}${courseAssessment.judgmentScale==='b-m-plus'?'<span>B → M+ · school scale</span>':''}${selected.some(row=>['ib-pyp','ipc'].includes(row.id))?'<small>Knowledge &amp; Skills · Understanding: evidence profile</small>':''}</div>`;
-  }
   function renderStandards(){
     standardsWorkspace=createStandardsProgress({root:$('[data-assessment-body]'),students,assessment:courseAssessment,activities:gradebookData.activities||[],records:skillRecords,catalogue,boards:boardEvidence,unavailable:teacherUnavailable,onStudent:id=>openProfile(id),onAssess:(standard,person)=>startAssessment(standard,person)});
   }

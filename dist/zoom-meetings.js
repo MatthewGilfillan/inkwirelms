@@ -22,7 +22,7 @@ const filmIcon='<svg class="zoom-video-icon" viewBox="0 0 24 24" fill="none" str
 const transcriptIcon='<svg class="zoom-video-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1v4M8 2v4m5-4v4M7 9h6m-6 4h4m-4 4h2"/><path d="m11 20 1-4 7-7a1.5 1.5 0 0 1 2 2l-7 7-3 2Zm6-9 2 2"/></svg>';
 function recordingAction(recordingURL){
  let recording='';
- try{recording=zoomURL(recordingURL||'',{recording:true});}catch{}
+ try{recording=zoomURL(recordingURL||'',{recording:true});}catch{ /* intentionally ignored */ }
  return recording?`<a class="teacher-button zoom-join-action zoom-recording-action" href="${escape(recording)}" target="_blank" rel="noopener noreferrer">${filmIcon}Watch Zoom recording</a>`:'';
 }
 function zoomAction(meeting,lesson={},teacher=false,now=Date.now()){

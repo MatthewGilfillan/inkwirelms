@@ -9,7 +9,10 @@
     "check:deployment": "node scripts/check-deployment.mjs",
     "deploy": "npm run check:deployment && npm run build && wrangler deploy",
     "config:production": "node scripts/prepare-production-config.mjs",
-    "deploy:production": "npm run config:production && wrangler deploy --config wrangler.production.jsonc"
+    "deploy:production": "npm run config:production && wrangler deploy --config wrangler.production.jsonc",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "dependencies": {
     "@liveblocks/client": "3.24.5",
@@ -26,8 +29,12 @@
     "pdfjs-dist": "6.4.299"
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
     "esbuild": "0.25.12",
+    "eslint": "10.17.0",
+    "globals": "17.15.0",
     "playwright": "1.62.1",
+    "prettier": "3.10.3",
     "wrangler": "4.156.0"
   }
 }

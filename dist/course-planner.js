@@ -175,7 +175,7 @@ export function createCoursePlanner({ list, getClasses, status, problem, onSaved
     clearTimeout(unlockTimer); let next=Infinity;
     for(const button of dialog.querySelectorAll('[data-feedback-open]')) {
       const label=button.nextElementSibling, lesson=savedCourse?.lessons.find((l,i)=>lessonKey(l,i)===button.dataset.feedbackOpen);
-      let end=null;try{if(lesson)end=button.dataset.feedbackMode==='transcript'?lessonEnd(savedCourse,lesson):lessonStart(savedCourse,lesson);}catch{}
+      let end=null;try{if(lesson)end=button.dataset.feedbackMode==='transcript'?lessonEnd(savedCourse,lesson):lessonStart(savedCourse,lesson);}catch{ /* intentionally ignored */ }
       const remaining=end===null?Infinity:end-(serverTime+performance.now()-localTime);
       button.disabled=dirty || saving || !lesson || lesson.status==='cancelled' || end===null || remaining>0;
       label.textContent=lesson?.status==='cancelled'?'Cancelled lessons do not accept feedback.':dirty || !lesson?'Save the course overview first.':end===null?'Set and save this lesson’s date and time.':remaining>0?'Opens '+new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:savedCourse.timeZone}).format(end)+' · '+displayTimeZoneLabel(savedCourse.timeZone,end):button.dataset.feedbackMode==='transcript'?'Ready for the optional transcript recap':'Ready to record student assessments';
@@ -248,7 +248,7 @@ export function createCoursePlanner({ list, getClasses, status, problem, onSaved
       const next = settings(); next.lessons = generateLessons(next, $('#course-outline').value).map(l=>({...l,id:crypto.randomUUID()})); validateCourse(next);
       if (!next.description || presets.some(p => p.overview === next.description)) next.description = presets.find(p => p.id === next.preset).overview;
       if (course.lessons.length && !confirm('Replace the weekly plan below with a new plan? This replaces its topics, dates and assignments in this draft.')) return;
-      if(next.weeklySlots?.length && next.pacing!=='lessons'){next.lessons=next.lessons.map(l=>({...l,date:''}));try{Object.assign(next,applySchedule(next));}catch{}}
+      if(next.weeklySlots?.length && next.pacing!=='lessons'){next.lessons=next.lessons.map(l=>({...l,date:''}));try{Object.assign(next,applySchedule(next));}catch{ /* intentionally ignored */ }}
       course = next; field('description').value = course.description; renderLessons(); error(''); setDirty(); $('#course-lessons').scrollIntoView({ block: 'start' });
     } catch (e) { error(e.message); }
   };
