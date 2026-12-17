@@ -1,5 +1,6 @@
 import { hasAccountAccess } from './account-access.mjs';
 import { planningAvailable } from './planning-assistant.mjs';
+import { teacherOfClass, sameOriginWrite } from './access.mjs';
 export const resourceAccess = (env, user, classId) =>
   env.DB.prepare(
     `SELECT c.id,o.content,o.revision FROM classes c LEFT JOIN course_overviews o ON o.class_id=c.id WHERE c.id=? AND c.deleted_at IS NULL AND (c.owner_id=? OR EXISTS(SELECT 1 FROM class_teachers t WHERE t.class_id=c.id AND t.user_id=?))`,
@@ -96,7 +97,7 @@ export async function handleCourseResources(
   );
   if (!match) return fail('Not found.', 404);
   const classId = match[1];
-  if (!(await resourceAccess(env, user, classId)))
+  if (!(await teacherOfClass(env, user, classId)))
     return fail('Class not found.', 404, 'NOT_FOUND');
   const output = async () => ({
     available: planningAvailable(env),
@@ -113,10 +114,7 @@ export async function handleCourseResources(
   });
   if (request.method === 'GET') return json(await output());
   if (request.method !== 'POST') return fail('Use GET or POST.', 405);
-  if (
-    request.headers.get('Origin') !== env.APP_ORIGIN ||
-    request.headers.get('Sec-Fetch-Site') === 'cross-site'
-  )
+  if (!sameOriginWrite(request, env))
     return fail('Invalid origin.', 403, 'INVALID_ORIGIN');
   if (!planningAvailable(env))
     return fail(
@@ -247,7 +245,7 @@ export async function handleCourseResources(
     if (typeof uploaded.id !== 'string' || !/^file-[\w-]+$/.test(uploaded.id))
       throw Error('OpenAI did not confirm the upload. Try again.');
     providerId = uploaded.id;
-    if (!(await resourceAccess(env, user, classId)))
+    if (!(await teacherOfClass(env, user, classId)))
       throw Error('Class access changed during upload.');
     await env.DB.prepare(
       'UPDATE course_resources SET provider_file_id=? WHERE id=?',
