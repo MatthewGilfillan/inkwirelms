@@ -14,6 +14,8 @@ const accounts = {
   otherStudent: ['sx', 'student'],
   parent: ['pa', 'parent'],
   otherParent: ['px', 'parent'],
+  classmate: ['sb', 'student'],
+  classmateParent: ['pb', 'parent'],
 };
 const users = Object.fromEntries(
   Object.entries(accounts).map(([role, [id, requestedRole]]) => [
@@ -53,6 +55,7 @@ async function accessFixture() {
     db.prepare('INSERT INTO class_teachers VALUES(?,?,0)').run(id, 'co');
   for (const [id, name, user, classIds] of [
     ['a', 'Alice', 'sa', [cid, gone]],
+    ['b', 'Bob', 'sb', [cid]],
     ['x', 'Xavier', 'sx', [other]],
   ]) {
     db.prepare('INSERT INTO learners VALUES(?,?,?,0)').run(id, name, user);
@@ -63,6 +66,11 @@ async function accessFixture() {
     'a',
     'pa',
     'Alice parent',
+  );
+  db.prepare('INSERT INTO learner_parents VALUES(?,?,?,0)').run(
+    'b',
+    'pb',
+    'Bob parent',
   );
   db.prepare('INSERT INTO learner_parents VALUES(?,?,?,0)').run(
     'x',

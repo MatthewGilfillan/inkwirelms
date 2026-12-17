@@ -67,7 +67,7 @@ const routes = [
     'assignments change',
     'assignments',
     (c) => `/api/assignments/classes/${c}`,
-    {},
+    { action: 'save', requestId: '44444444-4444-4444-8444-444444444444' },
   ],
   [
     'lesson-feedback overview',
@@ -120,6 +120,7 @@ const routes = [
   ],
 ].map(([name, module, route, body]) => ({ name, module, route, body }));
 // Columns: each relationship to the live class, then the same class soft-deleted.
+// Classmates (Bob and his parent) ask for Alice wherever a route takes a learnerId.
 const columns = [
   ...[
     'owner',
@@ -129,6 +130,8 @@ const columns = [
     'otherStudent',
     'parent',
     'otherParent',
+    'classmate',
+    'classmateParent',
     'out',
   ].map((role) => ({ label: role, user: users[role], classId: cid })),
   ...['owner', 'student', 'parent'].map((role) => ({
