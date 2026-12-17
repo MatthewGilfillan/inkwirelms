@@ -17,6 +17,13 @@ dist/pdf/
 dist/board-embed.js
 dist/board-embed.js.LEGAL.txt
 
+dist/notebook-editor.js
+dist/notebook-editor.js.LEGAL.txt
+dist/assignment-page.js
+dist/assignment-page.js.LEGAL.txt
+dist/invitation-qr.js
+dist/email-previews/
+
 # Local macOS build products
 desktop/macos/build/
 
