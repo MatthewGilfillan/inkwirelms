@@ -1,0 +1,5 @@
+dist/
+node_modules/
+cloudflare/migrations/
+package-lock.json
+**/assets/
