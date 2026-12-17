@@ -1,9 +1,6 @@
 import { hasAccountAccess } from './account-access.mjs';
-import {
-  resourceAccess,
-  reserveQuizRequest,
-  deleteProviderFile,
-} from './course-resources.mjs';
+import { reserveQuizRequest, deleteProviderFile } from './course-resources.mjs';
+import { teacherOfClass, memberOfClass, sameOriginWrite } from './access.mjs';
 import { planningAvailable } from './planning-assistant.mjs';
 import { limitClassAction } from './classes.mjs';
 import {
@@ -113,15 +110,6 @@ export async function readClassUpload(request) {
     folderId,
   };
 }
-async function memberAccess(env, user, classId) {
-  return env.DB.prepare(
-    `SELECT c.id FROM classes c WHERE c.id=? AND c.deleted_at IS NULL AND EXISTS (
-    SELECT 1 FROM class_students s JOIN learners l ON l.id=s.learner_id WHERE s.class_id=c.id AND
-    (l.user_id=? OR EXISTS(SELECT 1 FROM learner_parents p WHERE p.learner_id=l.id AND p.parent_id=?)))`,
-  )
-    .bind(classId, user.id, user.id)
-    .first();
-}
 async function sendToAI(env, row, body) {
   const form = new FormData();
   form.append('purpose', 'user_data');
@@ -177,8 +165,8 @@ export async function handleClassFiles(
   const classId = match[1],
     teacher =
       user.requestedRole === 'teacher' &&
-      Boolean(await resourceAccess(env, user, classId));
-  if (!teacher && !(await memberAccess(env, user, classId)))
+      Boolean(await teacherOfClass(env, user, classId));
+  if (!teacher && !(await memberOfClass(env, user, classId)))
     return fail('Class not found.', 404);
   const read = (id) =>
     env.DB.prepare('SELECT * FROM class_files WHERE class_id=? AND id=?')
@@ -270,10 +258,7 @@ export async function handleClassFiles(
   if (!teacher) return fail('Teacher access required.', 403);
   if (request.method !== 'POST' || match[2])
     return fail('Use GET or POST.', 405);
-  if (
-    request.headers.get('Origin') !== env.APP_ORIGIN ||
-    request.headers.get('Sec-Fetch-Site') === 'cross-site'
-  )
+  if (!sameOriginWrite(request, env))
     return fail('Invalid origin.', 403, 'INVALID_ORIGIN');
   if (!env.WORKSHEETS) return fail('File storage is not connected.', 503);
   if (!(await limitClassAction(env, user.id, 'class-files', 60)))
@@ -529,7 +514,7 @@ export async function handleClassFiles(
       httpMetadata: { contentType: upload.mime },
     });
     if (upload.aiEnabled) providerId = await sendToAI(env, row, upload.file);
-    if (!(await resourceAccess(env, user, classId)))
+    if (!(await teacherOfClass(env, user, classId)))
       throw Error('Class access changed during upload.');
     await env.DB.prepare(
       'UPDATE class_files SET ready=1,ai_enabled=?,provider_file_id=?,student_download=?,lock_until=0 WHERE id=?',
