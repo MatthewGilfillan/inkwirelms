@@ -15,6 +15,8 @@ const roles = [
   'otherStudent',
   'parent',
   'otherParent',
+  'classmate',
+  'classmateParent',
 ];
 const granted = async (check, classId, ...rest) => {
   const f = await accessFixture(),
@@ -35,12 +37,20 @@ test('teacherOfClass grants the owner and co-teachers of a live class only', asy
 });
 test('memberOfClass grants enrolled students and their linked parents of a live class only', async () => {
   const { memberOfClass } = await import('../cloudflare/access.mjs');
-  assert.deepEqual(await granted(memberOfClass, cid), ['student', 'parent']);
+  assert.deepEqual(await granted(memberOfClass, cid), [
+    'student',
+    'parent',
+    'classmate',
+    'classmateParent',
+  ]);
   assert.deepEqual(await granted(memberOfClass, gone), []);
 });
 test('parentOfLearnerInClass needs the parent link, the enrolment and a live class', async () => {
   const { parentOfLearnerInClass } = await import('../cloudflare/access.mjs');
   assert.deepEqual(await granted(parentOfLearnerInClass, cid, 'a'), ['parent']);
+  assert.deepEqual(await granted(parentOfLearnerInClass, cid, 'b'), [
+    'classmateParent',
+  ]);
   assert.deepEqual(await granted(parentOfLearnerInClass, cid, 'x'), []);
   assert.deepEqual(await granted(parentOfLearnerInClass, gone, 'a'), []);
   const f = await accessFixture();
