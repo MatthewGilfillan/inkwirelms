@@ -26,7 +26,6 @@ For the hosted practice workspace, open `/notebooks.html?preview=1`. Teacher, st
 
 Automated checks cover session-protected routes, membership revocation, parent read-only access, concurrent teacher/student merges, live parent PDF reads, stable PDF references, malformed formatting, notebook limits and cross-origin write rejection.
 
-
 ### Text and ink controls
 
 Notebook text and PDF annotations offer theme shades and standard colour swatches, with More colours for a custom colour. Font size presets include 9.5, 10.5 and 11.5 points; custom sizes remain available from 8 to 96. The Device fonts button lists installed font families through the browser Local Font Access API after a user click and browser consent. The font list stays in page memory; only a selected font name is saved with shared text. Unsupported browsers retain a font-name field. Other devices require the same font to render it identically.
@@ -37,8 +36,6 @@ PDF Pen and Highlight modes show separate remembered colour and width presets wi
 
 The teacher dashboard opens on Today: next scheduled or current lesson, class list, review links into each class notebook collection, and master notebooks. Details use existing authenticated course and roster APIs. Cancelled and completed-by-time lessons are excluded from Up next; invalid or ambiguous local times are not guessed. Display times use Bangkok (UTC+7). Classes retains the existing students, overview, calendar, timeline and notebook tools. Account and class-join controls are in the avatar menu.
 
-
 PDF insertion now uses a single notebook-page workflow. Dropping a PDF or choosing Add a PDF printout inserts all pages into the currently open ordinary notebook page, without a title or attachment-choice dialog. If the section is empty, insertion first opens an untitled notebook page. Each printout starts as a background. Its controls can unlock it for moving/resizing, restore its original PDF dimensions, or make it a background again. Text, ink and printout geometry share the notebook's Yjs document. PDFs are private R2 assets scoped to class, learner and notebook page under the authenticated notebook API; they create no worksheet-library entry and no automatic copies in other learners' notebooks. Parent access follows the linked learner and remains read-only. Existing imported-page records are retained.
-
 
 The text ribbon keeps font, point size, character colour and highlighting visible. Size −/+ buttons follow word-processor presets, including half points at small sizes and 20/24/28/32/36 at larger sizes. The font picker includes self-hosted Poppins, Sofia Sans Condensed, Roboto, Fira Sans and Merriweather (regular through bold, with italic variants). Font assets and upstream SIL Open Font License notices are in `dist/fonts/`; notebook pages do not fetch Google Fonts at runtime. Other installed families remain available by name or device font access.
