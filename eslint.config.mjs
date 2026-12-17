@@ -132,7 +132,7 @@ export default [
   js.configs.recommended,
   {
     rules: {
-      eqeqeq: ['warn', 'smart'],
+      eqeqeq: ['error', 'smart'],
       'no-unused-vars': ['warn', { ignoreRestSiblings: true }],
     },
   },
