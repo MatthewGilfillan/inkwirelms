@@ -8,10 +8,18 @@ async function visit(directory) {
     if (entry.name.startsWith('.')) continue;
     const file = path.join(directory, entry.name);
     if (entry.isDirectory()) await visit(file);
-    else if (/^(LICENSE|THIRD_PARTY_LICENSES)(\.md|\.txt)?$/i.test(entry.name)) {
-      notices.push(`${file.replace(/^node_modules\//, '')}\n\n${await readFile(file, 'utf8')}`);
+    else if (
+      /^(LICENSE|THIRD_PARTY_LICENSES)(\.md|\.txt)?$/i.test(entry.name)
+    ) {
+      notices.push(
+        `${file.replace(/^node_modules\//, '')}\n\n${await readFile(file, 'utf8')}`,
+      );
     }
   }
 }
 await visit('node_modules');
-await writeFile('dist/notebook-licenses.txt', 'Ink Wire notebook — third-party license notices\n\n' + notices.sort().join('\n\n---\n\n'));
+await writeFile(
+  'dist/notebook-licenses.txt',
+  'Ink Wire notebook — third-party license notices\n\n' +
+    notices.sort().join('\n\n---\n\n'),
+);

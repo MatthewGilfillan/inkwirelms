@@ -98,7 +98,7 @@ export function createLessonFeedback() {
           if(JSON.stringify(current.draft)===JSON.stringify(draft??data.draft) && JSON.stringify(current.published)===JSON.stringify(data.published)){
             Object.assign(data,current,{loadedAt:performance.now()});
           }
-        }catch{}
+        }catch{ /* intentionally ignored */ }
         setError(error.message);status(data.busy?'A report is still being generated. Close and reopen shortly to check the result.':'Your form is still here. Resolve the problem and try again.');
       }finally{if(version===epoch){busy=false;controls.forEach((el,i)=>el.disabled=disabled[i]);$('.teacher-close').disabled=false;updateAvailability();}}
     }catch(error){setError(error.message);}
