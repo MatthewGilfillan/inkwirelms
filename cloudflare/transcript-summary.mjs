@@ -8,6 +8,7 @@ export function validateTranscript(input) {
   if (
     typeof input.filename !== 'string' ||
     input.filename.length > 120 ||
+    // eslint-disable-next-line no-control-regex -- rejects or strips control characters on purpose
     !/^[^\\/\x00-\x1f]+\.(txt|vtt)$/i.test(input.filename)
   )
     throw Error('Choose a .txt or .vtt transcript.');

@@ -118,7 +118,7 @@ async function access(env, user, cid) {
     ? []
     : user.requestedRole === 'student'
       ? roster.filter((s) => s.userId === user.id)
-      : roster.filter((s) => false);
+      : roster.filter(() => false);
   if (user.requestedRole === 'parent') {
     const rows = (
       await env.DB.prepare(

@@ -2,8 +2,6 @@ import { readingResponse, readingEvidence } from './reading-responses.mjs';
 import { vennCanvas, pairedCanvas, mountainWall } from './organizer-canvas.mjs';
 import { templateById } from '../dist/live-board-templates.mjs';
 import {
-  plotStages,
-  mountainCriteria,
   mountainLevels,
   mountainStandards,
   criteriaFor,
@@ -653,8 +651,7 @@ export function mountMountain({
     const b = getBoard();
     host.classList.add('ranking-columns');
     host.classList.remove('story-events');
-    const saved = cached(draftKey('ranking')),
-      own = b.rankings?.find((r) => r.own);
+    const saved = cached(draftKey('ranking'));
     const people = snapshot
       ? snapshot.posts.map((p) => ({
           id: p.id,
@@ -758,7 +755,9 @@ export function mountMountain({
         ctx.globalAlpha = 0.65;
         ctx.drawImage(image, 0, 80, 1600, 520);
         ctx.globalAlpha = 1;
-      } catch {}
+      } catch {
+        /* intentionally ignored */
+      }
       ctx.strokeStyle = '#fff';
       ctx.lineWidth = 4;
       ctx.beginPath();

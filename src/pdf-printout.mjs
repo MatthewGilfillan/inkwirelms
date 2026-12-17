@@ -43,6 +43,7 @@ export async function inspectPrintout(file, engine) {
     return pages;
   } catch (e) {
     if (e.name === 'PasswordException')
+      // eslint-disable-next-line preserve-caught-error -- the user-facing message replaces the original error on purpose
       throw Error('This PDF is password-protected. Choose an unlocked copy.');
     throw e;
   } finally {

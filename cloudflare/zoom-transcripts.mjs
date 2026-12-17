@@ -84,7 +84,9 @@ export async function fetchZoomTranscript(env, meeting) {
     );
     try {
       recordingURL = zoomURL(recordings.share_url || '', { recording: true });
-    } catch {}
+    } catch {
+      /* intentionally ignored */
+    }
   }
   if (!files.length) {
     // Retained transcripts can exist without a cloud recording. Numeric IDs return

@@ -23,7 +23,9 @@ export function mountNotebookNavigation({
       width = Math.max(280, Math.min(620, saved.width));
     if (Number.isFinite(saved?.sections))
       sections = Math.max(120, Math.min(400, saved.sections));
-  } catch {}
+  } catch {
+    /* intentionally ignored */
+  }
   function update() {
     root.dataset.notebooksOpen = String(open);
     root.dataset.recentOpen = String(recent);
@@ -47,7 +49,9 @@ export function mountNotebookNavigation({
         'inkwire-notebook-widths',
         JSON.stringify({ width, sections }),
       );
-    } catch {}
+    } catch {
+      /* intentionally ignored */
+    }
   }
   chooser.onclick = () => {
     if (recent) {

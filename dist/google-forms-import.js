@@ -36,6 +36,7 @@ export function createGoogleFormsImport({root,onImport,onBusy=()=>{}}){
   }
   async function connect(){
     if(busy || !config)return;let id;try{id=parseGoogleFormLink($('[data-forms-link]').value.trim());}catch(e){$('[data-forms-status]').textContent=e.message;return;}
+    // eslint-disable-next-line no-useless-assignment -- the OAuth access token is cleared on purpose
     busy=true;onBusy(true);$('[data-forms-connect]').disabled=true;let token='';
     try{
       if(native()){await nativeImport(id);return;}
@@ -57,6 +58,7 @@ export function createGoogleFormsImport({root,onImport,onBusy=()=>{}}){
         const form=JSON.parse(await new Blob(chunks).text());if(!active)return;converted=convertGoogleForm(form);review();$('[data-forms-status]').textContent='Ready to review. Nothing has been assigned.';
       }finally{clearTimeout(timeout);controller=null;}
     }catch(e){if(active)$('[data-forms-status]').textContent=e.name==='AbortError'?'Google took too long. Try again.':e.message;}
+    // eslint-disable-next-line no-useless-assignment -- the OAuth access token is cleared on purpose
     finally{token='';if(active){busy=false;onBusy(false);$('[data-forms-connect]').disabled=!config;}}
   }
   root.addEventListener('click',e=>{

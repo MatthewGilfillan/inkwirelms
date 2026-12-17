@@ -2,12 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const { readFileSync } = require('node:fs');
-const {
-  fixture,
-  users,
-  definition,
-  cid,
-} = require('../helpers/quiz-fixture.cjs');
+const { fixture, users, cid } = require('../helpers/quiz-fixture.cjs');
 // Real workspace styles, components and API handlers; no live learner data.
 const styles = [
   ...readFileSync('dist/teacher.html', 'utf8').matchAll(

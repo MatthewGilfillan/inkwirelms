@@ -497,6 +497,7 @@ test('AI suggestions cite only aligned current-learner evidence and require sepa
   })
     .then(() => assert.fail())
     .catch((err) => assert.match(err.message, /Accept suggestions as drafts/));
+  // eslint-disable-next-line no-useless-assignment -- save() is called for its side effects and the result is not needed
   a = (
     await save(f, p, {
       expectedAt: a.entries[0].draft.at,
@@ -618,6 +619,7 @@ test('evidence links are validated against the class, notebook ownership, date r
   })
     .then(() => assert.fail())
     .catch((err) => assert.match(err.message, /notebook page/));
+  // eslint-disable-next-line no-unused-vars -- evidence() is awaited for its side effects and the result is not needed
   const a = await evidence(f),
     p = await plan(f, { startDate: '2026-11-11', endDate: '2026-11-30' });
   let result = await request(
@@ -827,6 +829,7 @@ test('long unit labels and complete rubric descriptors remain recordable and pre
     });
   let a = (await save(f, p)).activity;
   assert.equal(a.title.length, 160);
+  // eslint-disable-next-line no-useless-assignment -- save() is called for its side effects and the result is not needed
   a = (
     await save(f, p, {
       mode: 'publish',

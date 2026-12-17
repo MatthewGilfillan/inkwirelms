@@ -26,7 +26,9 @@ export function pageTitleSession({
     const restored = cache?.read();
     if (restored?.expected === saved && typeof restored.value === 'string')
       draft = restored.value.slice(0, 120);
-  } catch {}
+  } catch {
+    /* intentionally ignored */
+  }
   const dirty = () => title(draft) !== saved;
   function persist() {
     try {

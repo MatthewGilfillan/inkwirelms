@@ -13,13 +13,7 @@ import {
   notebookVersion,
   notebookTemplate,
 } from './notebook-organization.mjs';
-import {
-  cleanDocument,
-  emptyDocument,
-  PRINT_SECTION,
-  catalogPages,
-  notebookKey,
-} from '../src/notebook-model.mjs';
+import { notebookKey } from '../src/notebook-model.mjs';
 import {
   seedState,
   mergeState,

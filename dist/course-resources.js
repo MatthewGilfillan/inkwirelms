@@ -34,7 +34,7 @@ export function createCourseQuizSetup({root,getClassId,canGenerate}){
       }
       $('[data-course-quiz-status]').textContent=`${saved} quiz drafts ready for review.${skipped?' '+skipped+' lessons need more source material or changed during generation. Open those lessons to try again.':''}`;
       document.dispatchEvent(new CustomEvent('inkwire:quiz-changed',{detail:{classId:id}}));
-    }catch(e){if(version===epoch){$('[data-course-quiz-status]').textContent=e.message+' Any completed drafts are saved; refresh or try again to continue.';try{await refresh();}catch{}}}
+    }catch(e){if(version===epoch){$('[data-course-quiz-status]').textContent=e.message+' Any completed drafts are saved; refresh or try again to continue.';try{await refresh();}catch{ /* intentionally ignored */ }}}
     finally{if(version===epoch){busy=false;controls.forEach((c,i)=>c.disabled=disabled[i]);}}
   };
   root.addEventListener('click',event=>{const button=event.target.closest('[data-review-course-quiz]');if(button && !busy && !library.isBusy())createLessonQuiz().open(getClassId(),button.dataset.reviewCourseQuiz,button);});

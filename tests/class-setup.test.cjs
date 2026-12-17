@@ -49,7 +49,6 @@ test('15 classes across 17 weeks require two breaks, with blank numbered session
   const next = buildScheduledCourse(
     {
       ...setup,
-      skippedSlots: course.skippedSlots,
       weeklySlots: [{ day: 1, startTime: '17:00', lessonMinutes: 90 }],
       skippedSlots: ['2027-02-01|17:00', '2027-02-08|17:00'],
     },

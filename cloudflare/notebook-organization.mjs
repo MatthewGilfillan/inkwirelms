@@ -8,9 +8,8 @@ import {
   catalogPages,
   PRINT_SECTION,
   cleanDocument,
-  documentText,
 } from '../src/notebook-model.mjs';
-import { seedState, encodeState } from '../src/notebook-sync.mjs';
+import { seedState } from '../src/notebook-sync.mjs';
 import { digest } from './auth.mjs';
 import { limitClassAction } from './classes.mjs';
 const json = (value, status = 200) =>

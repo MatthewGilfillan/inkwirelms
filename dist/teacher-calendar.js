@@ -20,7 +20,7 @@ export function createTeacherCalendar({root,getClasses,openCourse,problem,getCla
  }
  function colourEvents(){
   for(const card of $('events').querySelectorAll('[data-calendar-palette]')){
-   let palette=null;try{palette=JSON.parse(card.dataset.calendarPalette);}catch{}
+   let palette=null;try{palette=JSON.parse(card.dataset.calendarPalette);}catch{ /* intentionally ignored */ }
    applyClassPalette(card,palette,card.dataset.calendarClass);
   }
  }
@@ -56,7 +56,7 @@ export function createTeacherCalendar({root,getClasses,openCourse,problem,getCla
  }
  $('previous').onclick=()=>{monthChosen=true;month=shiftMonth(month,-1);reload();};$('next').onclick=()=>{monthChosen=true;month=shiftMonth(month,1);reload();};
  $('month').onchange=()=>{if($('month').checkValidity()&&$('month').value){monthChosen=true;month=$('month').value;reload();}};
- $('month').onclick=()=>{try{$('month').showPicker?.();}catch{}};
+ $('month').onclick=()=>{try{$('month').showPicker?.();}catch{ /* intentionally ignored */ }};
  if(getClassId)$('scope').onclick=()=>{allClasses=!allClasses;render();};
  $('class').onchange=render;$('retry').onclick=reload;$('more').onclick=more;
  root.addEventListener('click',event=>{

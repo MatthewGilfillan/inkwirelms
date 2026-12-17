@@ -472,7 +472,7 @@ test('Google callback verifies identity, creates a pending workspace and require
       sub: 'google-new-sub',
     },
     nonce;
-  global.fetch = async (url, options) => {
+  global.fetch = async (url) => {
     const target = String(url instanceof Request ? url.url : url);
     if (target === 'https://www.googleapis.com/oauth2/v3/certs')
       return Response.json({ keys: [jwk] });

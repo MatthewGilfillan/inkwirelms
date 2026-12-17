@@ -156,7 +156,9 @@ export async function handleSocialSignIn(
   let target;
   try {
     target = new URL(data.url);
-  } catch {}
+  } catch {
+    /* intentionally ignored */
+  }
   if (!response.ok || target?.origin !== 'https://accounts.google.com')
     return fail(
       'Google sign-in could not start. Please try again.',

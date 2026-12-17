@@ -133,7 +133,7 @@ export default [
   {
     rules: {
       eqeqeq: ['warn', 'smart'],
-      'no-unused-vars': 'warn',
+      'no-unused-vars': ['warn', { ignoreRestSiblings: true }],
     },
   },
   {
@@ -148,7 +148,9 @@ export default [
       sourceType: 'script',
       globals: Object.assign({}, ...shared),
     },
-    rules: { 'no-unused-vars': ['warn', { vars: 'local' }] },
+    rules: {
+      'no-unused-vars': ['warn', { vars: 'local', ignoreRestSiblings: true }],
+    },
   })),
   {
     files: ['src/notebooks.js'],

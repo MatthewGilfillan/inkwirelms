@@ -33,7 +33,7 @@ function automaticPalette(hash){
 }
 export function classPalette(value,id=''){
  let hash=0;for(const c of id)hash=(hash*31+c.charCodeAt(0))>>>0;
- let selected;try{selected=cleanClassPalette(value);}catch{}
+ let selected;try{selected=cleanClassPalette(value);}catch{ /* intentionally ignored */ }
  const palette=selected?.id==='cover'?{...selected,name:'Book cover'}:classPalettes.find(p=>p.id===selected?.id)||(id?automaticPalette(hash):classPalettes.find(p=>p.id==='mint'));
  // Five-colour sets supply primary, companion, paper, soft accent and dark anchor.
  const [seed,companion,neutral]=palette.colors,softAccent=palette.colors[3]||seed,anchor=palette.colors[4]||seed;

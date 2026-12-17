@@ -91,7 +91,7 @@ async function fixture() {
     );
   const post = (action, body = {}, extra) =>
     request('/api/accounts/' + action, body, extra);
-  const token = (mode) =>
+  const token = () =>
     new URL(mail.at(-1).text.match(/https:\/\/\S+/)[0]).hash
       .slice(1)
       .split('=')[1];

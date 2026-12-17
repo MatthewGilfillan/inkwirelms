@@ -8,14 +8,12 @@ import {
 import { snapshotThumbnail } from '../src/live-board-thumbnail.mjs';
 import { templateById } from '../dist/live-board-templates.mjs';
 import {
-  plotStages,
   cleanStorySettings,
   cleanStoryEvent,
   moveStoryEvent,
   cleanTeams,
   teamFor,
   mayEditEvent,
-  contributed,
   captureMountain,
   recordMountainReview,
   rankingEvidence,
@@ -379,7 +377,7 @@ function mutate(b, input, scope, user) {
       throw issue('Use Archive to hide a published board.');
     if (input.open && (!input.published || input.archived))
       throw issue('Only a published, active board can accept posts.');
-    if (!!templateById(b.template))
+    if (templateById(b.template))
       Object.assign(
         b,
         cleanStorySettings({ ...b, ...input }, b.template),
@@ -532,7 +530,7 @@ function mutate(b, input, scope, user) {
         pinned: false,
         likes: [],
         comments: [],
-        ...(!!templateById(b.template)
+        ...(templateById(b.template)
           ? {
               ...cleanStoryEvent(input, {}, b.template),
               learnerId: scope.learnerId || '',
@@ -562,7 +560,7 @@ function mutate(b, input, scope, user) {
         throw issue('You can edit only your own or shared-team posts.', 403);
       if (p.version !== input.version)
         throw issue('This post changed. Reopen it before editing.', 409);
-      if (!!templateById(b.template)) {
+      if (templateById(b.template)) {
         const next = cleanStoryEvent(input, p, b.template);
         if (next.stage !== p.stage)
           p.position =
